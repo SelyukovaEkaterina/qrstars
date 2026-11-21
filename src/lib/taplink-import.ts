@@ -9,9 +9,11 @@
 import {
   CUSTOM_SOCIAL_LABEL_MAX,
   CUSTOM_SOCIAL_TYPE,
+  MAX_CARD_GALLERY,
   MAX_CARD_SERVICES,
   phoneDigits,
   safeHttpUrl,
+  type CardGalleryItem,
   type CardService,
   type CardSocialLink,
 } from "./business-card";
@@ -163,6 +165,8 @@ export interface TaplinkCardDraft {
   socialLinks: CardSocialLink[];
   /** Фото с CDN Taplink — сервер копирует к нам и подставляет `avatarUrl`. */
   avatarSourceUrl: string | null;
+  /** Фото из блоков «галерея» и «баннер» на CDN Taplink — сервер копирует к нам в `gallery`. */
+  gallerySources: CardGalleryItem[];
 }
 
 export interface TaplinkImportReport {
@@ -264,6 +268,13 @@ function priceText(raw: unknown): string {
 }
 
 /** Часы работы из подписи на карте: «Ежедневно с 10:00 до 22:00», «пн–пт 9–18». */
+/** Картинка блока Taplink: `filename` вида `f/e/a/9/62942227.jpg?0` лежит на `taplink.st/p/`. */
+export function taplinkPictureUrl(filename: unknown): string | null {
+  if (typeof filename !== "string") return null;
+  const m = /^((?:[0-9a-f]\/){4}\d+\.(?:jpe?g|png|webp))(?:\?\d+)?$/i.exec(filename.trim());
+  return m ? `https://taplink.st/p/${m[1]}` : null;
+}
+
 function looksLikeHours(text: string): boolean {
   return /(\d{1,2}[:.\-]\d{2}|\d{1,2}\s*[-–—]\s*\d{1,2})/.test(text) &&
     /(ежедн|пн|вт|ср|чт|пт|сб|вс|будн|выходн|круглосуточ|с\s*\d|до\s*\d|работа)/i.test(text);
@@ -289,6 +300,7 @@ export function taplinkToCardDraft(page: TaplinkPageData): {
     services: [],
     socialLinks: [],
     avatarSourceUrl: null,
+    gallerySources: [],
   };
   const skipped: Record<string, number> = {};
   const aboutParts: string[] = [];
@@ -441,6 +453,21 @@ export function taplinkToCardDraft(page: TaplinkPageData): {
         }
         break;
       }
+      case "pictures":
+      case "banner": {
+        const list = block.type === "pictures" ? (Array.isArray(o.list) ? (o.list as Json[]) : []) : [o];
+        let added = 0;
+        for (const item of list) {
+          const url = taplinkPictureUrl(((item.p ?? {}) as Json).filename);
+          if (!url || draft.gallerySources.length >= MAX_CARD_GALLERY) continue;
+          if (draft.gallerySources.some((g) => g.url === url)) continue;
+          const caption = oneLine(item.t, 120) || oneLine(item.s, 120);
+          draft.gallerySources.push(caption ? { url, caption } : { url });
+          added += 1;
+        }
+        if (!added && list.length) skipped[block.type] = (skipped[block.type] ?? 0) + 1;
+        break;
+      }
       default:
         skipped[block.type] = (skipped[block.type] ?? 0) + 1;
     }
@@ -477,6 +504,7 @@ export function taplinkToCardDraft(page: TaplinkPageData): {
   if (draft.services.length) imported.push(`услуг: ${draft.services.length}`);
   if (draft.address) imported.push("адрес");
   if (draft.workHours) imported.push("часы работы");
+  if (draft.gallerySources.length) imported.push(`фото работ: ${draft.gallerySources.length}`);
 
   return { draft, report: { imported, skipped } };
 }

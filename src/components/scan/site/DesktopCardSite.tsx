@@ -14,12 +14,14 @@ import {
   Smartphone,
   Star,
 } from "lucide-react";
+import CardGallery from "@/components/scan/CardGallery";
 import ConsentCheckbox from "@/components/scan/ConsentCheckbox";
 import { useCardContactForm } from "@/components/scan/use-card-contact-form";
 import type { PdConsent } from "@/lib/pd-consent";
 import {
   cardChipLinks,
   cardMessengerButtons,
+  normalizeCardGallery,
   normalizeCardServices,
   safeHttpUrl,
   telHref as cardTelHref,
@@ -383,6 +385,7 @@ export default function DesktopCardSite(p: DesktopCardSiteProps) {
   const messengers = useMemo(() => cardMessengerButtons(card), [card]);
   const chips = useMemo(() => cardChipLinks(card), [card]);
   const services = useMemo(() => normalizeCardServices(card.services), [card.services]);
+  const gallery = useMemo(() => normalizeCardGallery(card.gallery), [card.gallery]);
   const websiteHref = safeHttpUrl(card.website);
   const reviewsHref = safeHttpUrl(card.reviewsUrl);
   const tipsHref = safeHttpUrl(card.tipsUrl);
@@ -399,12 +402,13 @@ export default function DesktopCardSite(p: DesktopCardSiteProps) {
   const goAnchor = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   const nav: { label: string; anchor: string }[] = [];
   if (services.length) nav.push({ label: "Услуги", anchor: "site-services" });
+  if (gallery.length) nav.push({ label: "Работы", anchor: "site-gallery" });
   if (card.about) nav.push({ label: "О себе", anchor: "site-about" });
   if (reviewsHref) nav.push({ label: "Отзывы", anchor: "site-reviews" });
   nav.push({ label: withForm ? "Заявка и контакты" : "Контакты", anchor: "site-contacts" });
 
   // Фон секций чередуется.
-  const blocks = [services.length ? "services" : null, card.about || card.address ? "about" : null, "contacts"].filter(Boolean) as string[];
+  const blocks = [services.length ? "services" : null, gallery.length ? "gallery" : null, card.about || card.address ? "about" : null, "contacts"].filter(Boolean) as string[];
   const bandOf = (k: string) => blocks.indexOf(k) % 2 === 0;
 
   const cardStyle: CSSProperties = { borderRadius: t.radiusLg, background: t.surface, borderColor: t.border };
@@ -460,6 +464,13 @@ export default function DesktopCardSite(p: DesktopCardSiteProps) {
         <CardHero t={t} card={card} primary={primary} messengers={messengers} />
 
         {services.length > 0 && <ServicesBlock t={t} services={services} band={bandOf("services")} />}
+
+        {gallery.length > 0 && (
+          <Section id="site-gallery" t={t} band={bandOf("gallery")}>
+            <SectionTitle t={t} kicker="Портфолио" title="Мои работы" />
+            <CardGallery items={gallery} alt={card.fullName} columns={gallery.length >= 4 ? 4 : 3} radius={parseInt(t.radius, 10) || 12} />
+          </Section>
+        )}
 
         {(card.about || card.address) && (
           <Section id="site-about" t={t} band={bandOf("about")}>

@@ -767,6 +767,7 @@ export default function SetupStartWizard({
             workHours: taplinkCard.workHours,
             services: taplinkCard.services,
             socialLinks: taplinkCard.socialLinks,
+            gallery: taplinkCard.gallery,
           });
         }
       }

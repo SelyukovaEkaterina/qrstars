@@ -76,7 +76,7 @@ export default async function SitePreviewPage({ params }: Props) {
         kind="card"
         projectId={est.id}
         cardProps={{
-          card: JSON.parse(JSON.stringify(toPublicBusinessCard(est.businessCard))),
+          card: JSON.parse(JSON.stringify(toPublicBusinessCard(est.businessCard, { paid: access.hasPaidFeatures }))),
           // Демо-код: в превью форма работает, но заявка не сохраняется и никуда не уходит.
           qrCode: "demo-master",
           shareUrl: cardPublicUrl ?? undefined,

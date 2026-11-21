@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { FREE_CARD_GALLERY, normalizeCardGallery, toPublicBusinessCard } from "./business-card";
 import {
   TAPLINK_CUSTOM_DOMAIN_ERROR,
   cleanTaplinkText,
@@ -75,7 +76,17 @@ const data = {
           options: { markers: [{ title: "ул. Виноградная, 18", text: "Ежедневно с 10:00 до 22:00" }] },
         },
         { block_type_name: "collapse", options: { fields: [{ title: "Возврат", text: "В течение 7 дней" }] } },
-        { block_type_name: "pictures", options: { list: [] } },
+        {
+          block_type_name: "pictures",
+          options: {
+            list: [
+              { p: { filename: "f/e/a/9/62942227.jpg?0" }, t: "Маникюр «омбре»", s: "" },
+              { p: { filename: "b/8/3/2/62942231.png?0" }, t: "", s: "До и после" },
+              { p: { filename: "../../etc/passwd" }, t: "плохая" },
+            ],
+          },
+        },
+        { block_type_name: "banner", options: { p: { filename: "6/c/f/b/62941566.webp?0" } } },
         { block_type_name: "html", options: { html: "<script>alert(1)</script>" } },
         { block_type_name: "link", options: { title: "Плохая", value: "javascript:alert(1)" } },
       ],
@@ -93,7 +104,7 @@ window.account = ${JSON.stringify(account)};
 test("extractTaplinkData достаёт блоки, профиль и og-картинку", () => {
   const page = extractTaplinkData(html);
   assert.ok(page);
-  assert.equal(page.blocks.length, 12);
+  assert.equal(page.blocks.length, 13);
   assert.equal(page.blocks[0].type, "avatar");
   assert.equal((page.account?.nickname as string) ?? "", "salon_rose");
   assert.equal(page.ogImage, "https://taplink.st/a/7/7/5/e/df656.jpg?249");
@@ -123,7 +134,13 @@ test("taplinkToCardDraft переводит блоки в поля визитк�
   assert.match(draft.about ?? "", /Работаем с 2015 года\.\nСтерильные инструменты\./);
   assert.match(draft.about ?? "", /Возврат\nВ течение 7 дней/);
   assert.equal(draft.avatarSourceUrl, "https://taplink.st/a/7/7/5/e/df656.jpg?249");
-  assert.deepEqual(report.skipped, { pictures: 1, html: 1 });
+  assert.deepEqual(draft.gallerySources, [
+    { url: "https://taplink.st/p/f/e/a/9/62942227.jpg", caption: "Маникюр «омбре»" },
+    { url: "https://taplink.st/p/b/8/3/2/62942231.png", caption: "До и после" },
+    { url: "https://taplink.st/p/6/c/f/b/62941566.webp" },
+  ]);
+  assert.deepEqual(report.skipped, { html: 1 });
+  assert.ok(report.imported.includes("фото работ: 3"));
   assert.ok(report.imported.includes("имя"));
   assert.ok(report.imported.includes("услуг: 2"));
 });
@@ -139,4 +156,33 @@ test("taplinkToCardDraft без профиля берёт имя из загол
   assert.equal(draft.avatarSourceUrl, null);
   const fallback = taplinkToCardDraft({ blocks: [], account: null, ogImage: null, ogTitle: "sergey at Taplink" });
   assert.equal(fallback.draft.fullName, "sergey");
+});
+
+test("normalizeCardGallery пропускает только наше хранилище и http(s)", () => {
+  assert.deepEqual(
+    normalizeCardGallery([
+      { url: "/storage/a/b.jpg", caption: "  Работа  " },
+      { url: "https://example.com/x.png" },
+      { url: "javascript:alert(1)" },
+      { url: "//evil.example/x.png" },
+      { url: "data:image/png;base64,AAAA" },
+      { url: "/storage/a\"onerror=\"x.jpg" },
+      "мусор",
+    ]),
+    [{ url: "/storage/a/b.jpg", caption: "Работа" }, { url: "https://example.com/x.png" }],
+  );
+  const many = Array.from({ length: 20 }, (_, i) => ({ url: `/storage/${i}.jpg` }));
+  assert.equal(normalizeCardGallery(many).length, 12);
+  assert.deepEqual(normalizeCardGallery(null), []);
+});
+
+test("toPublicBusinessCard показывает на FREE первые 3 фото, на PRO — все", () => {
+  const row = {
+    id: "c", fullName: "Мастер", title: null, company: null, phone: null, email: null, website: null,
+    address: null, about: null, avatarUrl: null, socialLinks: [], accentColor: "#000000",
+    gallery: Array.from({ length: 7 }, (_, i) => ({ url: `/storage/${i}.jpg` })),
+  };
+  assert.equal(toPublicBusinessCard(row).gallery?.length, FREE_CARD_GALLERY);
+  assert.equal(toPublicBusinessCard(row, { paid: false }).gallery?.[2]?.url, "/storage/2.jpg");
+  assert.equal(toPublicBusinessCard(row, { paid: true }).gallery?.length, 7);
 });

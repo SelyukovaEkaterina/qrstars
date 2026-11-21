@@ -535,7 +535,7 @@ async function renderScanPage({ params, searchParams }: ScanPageProps) {
     const moduleLabels = parseModuleLabels(est.moduleLabels);
     const moduleIcons = parseModuleIcons(est.moduleIcons);
     const moduleTypes = parseModuleTypes(est.moduleTypes);
-    const safeCard = businessCard ? toPublicBusinessCard(businessCard) : null;
+    const safeCard = businessCard ? toPublicBusinessCard(businessCard, { paid: isPro }) : null;
 
     // Use cached extras when available (#2), otherwise compute now
     const extras = cachedExtras ?? await computeLandingExtras(qrCode);
@@ -585,7 +585,7 @@ async function renderScanPage({ params, searchParams }: ScanPageProps) {
         extraBusinessCards={JSON.parse(
           JSON.stringify(
             extraBusinessCards.map((bc: Record<string, unknown>) =>
-              toPublicBusinessCard(bc as unknown as BusinessCardRow),
+              toPublicBusinessCard(bc as unknown as BusinessCardRow, { paid: isPro }),
             ),
           ),
         )}
@@ -633,7 +633,7 @@ async function renderScanPage({ params, searchParams }: ScanPageProps) {
     incrementScan();
     const bc = businessCard;
     const BusinessCardView = (await import("@/components/scan/BusinessCardView")).default;
-    const publicCard = toPublicBusinessCard(bc);
+    const publicCard = toPublicBusinessCard(bc, { paid: isPro });
     const cardUrl = micrositePublicUrl(est.shortSlug) ?? `https://app.qrstars.ru/q/${code}`;
     return (
       <>

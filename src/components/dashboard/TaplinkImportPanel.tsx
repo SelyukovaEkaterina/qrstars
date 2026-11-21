@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
-import type { CardService, CardSocialLink } from "@/lib/business-card";
+import type { CardGalleryItem, CardService, CardSocialLink } from "@/lib/business-card";
 
 /** Черновик визитки из `POST /api/import/taplink`. */
 export interface TaplinkImportedCard {
@@ -21,6 +21,7 @@ export interface TaplinkImportedCard {
   services: CardService[];
   socialLinks: CardSocialLink[];
   avatarUrl: string | null;
+  gallery: CardGalleryItem[];
 }
 
 export interface TaplinkImportResult {
@@ -88,7 +89,7 @@ export default function TaplinkImportPanel({ from, onImported, initialUrl = "", 
       >
         <Download className="h-4 w-4 shrink-0 text-indigo-600" />
         <span>
-          <strong>Есть страница на Taplink?</strong> Перенесём текст, ссылки, мессенджеры и цены за минуту
+          <strong>Есть страница на Taplink?</strong> Перенесём текст, ссылки, мессенджеры, цены и фото за минуту
         </span>
       </button>
     );
@@ -99,7 +100,7 @@ export default function TaplinkImportPanel({ from, onImported, initialUrl = "", 
       <div>
         <p className="text-sm font-semibold text-gray-900">Перенести с Taplink</p>
         <p className="mt-0.5 text-xs text-gray-600">
-          Вставьте ссылку на свою страницу — заполним визитку: имя, фото, описание, ссылки, мессенджеры и цены.
+          Вставьте ссылку на свою страницу — заполним визитку: имя, фото, описание, ссылки, мессенджеры, цены и фото работ.
           Перед сохранением всё можно поправить.
         </p>
       </div>

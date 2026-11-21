@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { establishmentAccessWhere } from "@/lib/establishment-access";
 import {
   cardTextFieldsFromBody,
+  normalizeCardGallery,
   normalizeCardServices,
   sanitizeSocialLinksInput,
 } from "@/lib/business-card";
@@ -82,6 +83,7 @@ export async function POST(request: Request) {
       ...cardTextFieldsFromBody(body),
       socialLinks: sanitizeSocialLinksInput(body.socialLinks),
       services: normalizeCardServices(body.services),
+      gallery: normalizeCardGallery(body.gallery),
       theme: theme || "minimal",
       accentColor: accentColor || "#4f46e5",
       contactEnabled: contactEnabled ?? false,
@@ -171,6 +173,7 @@ export async function PUT(request: Request) {
       ...cardTextFieldsFromBody(body),
       ...(body.socialLinks !== undefined && { socialLinks: sanitizeSocialLinksInput(body.socialLinks) }),
       ...(body.services !== undefined && { services: normalizeCardServices(body.services) }),
+      ...(body.gallery !== undefined && { gallery: normalizeCardGallery(body.gallery) }),
       ...(theme !== undefined && { theme }),
       ...(accentColor !== undefined && { accentColor }),
       ...(contactEnabled !== undefined && { contactEnabled }),
@@ -187,6 +190,7 @@ export async function PUT(request: Request) {
     cardId: businessCard.id,
     services: Array.isArray(businessCard.services) ? businessCard.services.length : 0,
     avatar: Boolean(businessCard.avatarUrl),
+    gallery: Array.isArray(businessCard.gallery) ? businessCard.gallery.length : 0,
     telegram: Boolean(businessCard.telegram),
     whatsapp: Boolean(businessCard.whatsapp),
     contactForm: businessCard.contactEnabled,

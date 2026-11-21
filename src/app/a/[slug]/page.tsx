@@ -144,7 +144,7 @@ async function renderBusinessCardForSlug(slug: string, isPro: boolean) {
   const bc = est.businessCard;
   const brand = resolveBrandSettings(est);
   const BusinessCardView = (await import("@/components/scan/BusinessCardView")).default;
-  const publicCard = toPublicBusinessCard(bc);
+  const publicCard = toPublicBusinessCard(bc, { paid: isPro });
   return (
     <>
     <JsonLd

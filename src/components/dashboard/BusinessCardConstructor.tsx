@@ -6,7 +6,7 @@ import { useSyncPropState } from "@/lib/sync-prop-state";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import { Camera, ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from "lucide-react";
+import { Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ImagePlus, Loader2, Lock, Plus, Trash2 } from "lucide-react";
 import {
   formatMessengerContactLabel,
   messengerProviderLabel,
@@ -16,8 +16,10 @@ import {
   CUSTOM_SOCIAL_LABEL_MAX,
   CUSTOM_SOCIAL_TYPE,
   MASTER_PROFESSION_SUGGESTIONS,
+  MAX_CARD_GALLERY,
   MAX_CARD_SERVICES,
   telegramInputError,
+  type CardGalleryItem,
   type CardService,
 } from "@/lib/business-card";
 
@@ -56,6 +58,7 @@ export interface BusinessCardFormData {
   serviceArea?: string | null;
   workHours?: string | null;
   reviewsUrl?: string | null;
+  gallery?: CardGalleryItem[];
 }
 
 const defaultCard: BusinessCardFormData = {
@@ -83,6 +86,7 @@ const defaultCard: BusinessCardFormData = {
   serviceArea: null,
   workHours: null,
   reviewsUrl: null,
+  gallery: [],
 };
 
 const socialTypes = [
@@ -101,11 +105,13 @@ const socialTypes = [
 ];
 
 const AVATAR_MAX_PX = 512;
+/** Фото работ смотрят на весь экран — оставляем 1600 px по длинной стороне. */
+const GALLERY_MAX_PX = 1600;
 
-/** Фото с телефона весит мегабайты — ужимаем до 512 px JPEG перед загрузкой. */
-async function resizeAvatar(file: File): Promise<Blob> {
+/** Фото с телефона весит мегабайты — ужимаем до maxPx JPEG перед загрузкой. */
+async function resizeImage(file: File, maxPx = AVATAR_MAX_PX): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, AVATAR_MAX_PX / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxPx / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -134,6 +140,8 @@ interface BusinessCardConstructorProps {
   saving?: boolean;
   /** Смена ключа перезаливает форму из `initialData` (импорт с Taplink). */
   syncKey?: string;
+  /** Сколько фото работ увидят клиенты: на FREE — первые FREE_CARD_GALLERY, остальные ждут PRO. */
+  galleryLimit?: number;
 }
 
 export default function BusinessCardConstructor({
@@ -142,6 +150,7 @@ export default function BusinessCardConstructor({
   onChange,
   saving,
   syncKey,
+  galleryLimit = MAX_CARD_GALLERY,
 }: BusinessCardConstructorProps) {
   const cardSyncKey = syncKey ?? initialData?.id ?? "new";
   const [card, setCard] = useSyncPropState(
@@ -152,7 +161,10 @@ export default function BusinessCardConstructor({
   const [messengerContacts, setMessengerContacts] = useState<MessengerContactItem[]>([]);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingGallery, setUploadingGallery] = useState(0);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
   const services = card.services ?? [];
+  const gallery = card.gallery ?? [];
 
   const fetchMessengerContacts = useCallback(() => {
     fetch("/api/messenger-contacts")
@@ -173,7 +185,7 @@ export default function BusinessCardConstructor({
 
   const updateField = (
     field: keyof BusinessCardFormData,
-    value: string | SocialLink[] | CardService[] | boolean | null
+    value: string | SocialLink[] | CardService[] | CardGalleryItem[] | boolean | null
   ) => {
     setCard((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
@@ -235,7 +247,7 @@ export default function BusinessCardConstructor({
     }
     setUploadingAvatar(true);
     try {
-      const blob = await resizeAvatar(file);
+      const blob = await resizeImage(file);
       const formData = new FormData();
       formData.append("file", new File([blob], "avatar.jpg", { type: "image/jpeg" }));
       formData.append("title", "Фото для визитки");
@@ -253,12 +265,58 @@ export default function BusinessCardConstructor({
     }
   };
 
+  const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
+    e.target.value = "";
+    const room = MAX_CARD_GALLERY - gallery.length;
+    if (!files.length || room <= 0) return;
+    const batch = files.slice(0, room);
+    setUploadingGallery(batch.length);
+    const failed: string[] = [];
+    for (const file of batch) {
+      try {
+        const blob = await resizeImage(file, GALLERY_MAX_PX);
+        const formData = new FormData();
+        formData.append("file", new File([blob], "work.jpg", { type: "image/jpeg" }));
+        formData.append("title", "Фото работ для визитки");
+        const res = await fetch("/api/file-assets/upload", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "upload_failed");
+        const url = data.fileAsset.fileUrl as string;
+        setCard((prev) => ({ ...prev, gallery: [...(prev.gallery ?? []), { url }].slice(0, MAX_CARD_GALLERY) }));
+      } catch {
+        failed.push(file.name);
+      } finally {
+        setUploadingGallery((n) => Math.max(0, n - 1));
+      }
+    }
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (failed.length) next.gallery = `Не удалось загрузить: ${failed.join(", ")}`;
+      else if (files.length > room) next.gallery = `Добавили ${room} — на визитке до ${MAX_CARD_GALLERY} фото`;
+      else delete next.gallery;
+      return next;
+    });
+  };
+
+  const moveGalleryItem = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= gallery.length) return;
+    const next = [...gallery];
+    [next[index], next[target]] = [next[target], next[index]];
+    updateField("gallery", next);
+  };
+
   const handleSave = () => {
     if (!card.fullName.trim()) {
       setErrors({ fullName: "Имя обязательно" });
       return;
     }
-    onSave({ ...card, services: services.filter((s) => s.name.trim()) });
+    onSave({
+      ...card,
+      services: services.filter((s) => s.name.trim()),
+      gallery: gallery.map((g) => (g.caption?.trim() ? { url: g.url, caption: g.caption.trim() } : { url: g.url })),
+    });
   };
 
   const selectedContact = messengerContacts.find((c) => c.id === card.contactMessengerId);
@@ -440,6 +498,110 @@ export default function BusinessCardConstructor({
             </Button>
           )}
         </div>
+      </Card>
+
+      <Card>
+        <h3 className="font-semibold text-gray-900 mb-1">Фото работ</h3>
+        <p className="text-sm text-gray-500 mb-4">
+          {galleryLimit < MAX_CARD_GALLERY
+            ? `Клиенты видят ${galleryLimit} фото, на PRO — до ${MAX_CARD_GALLERY}. Готовые работы, «до и после», интерьер — клиент листает их на весь экран.`
+            : `До ${MAX_CARD_GALLERY} фото: готовые работы, «до и после», интерьер. Клиент листает их на весь экран.`}
+        </p>
+        {gallery.length > 0 && (
+          <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {gallery.map((item, index) => (
+              <div key={`${item.url}-${index}`} className="space-y-1.5">
+                <div className="relative aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                  <img
+                    src={item.url}
+                    alt=""
+                    className={`h-full w-full object-cover ${index >= galleryLimit ? "opacity-40 grayscale" : ""}`}
+                  />
+                  {index >= galleryLimit && (
+                    <span className="absolute inset-x-1 bottom-1 inline-flex items-center justify-center gap-1 rounded-md bg-gray-900/80 px-1.5 py-1 text-[11px] font-medium text-white">
+                      <Lock className="h-3 w-3" /> Скрыто на FREE
+                    </span>
+                  )}
+                  <div className="absolute inset-x-1 top-1 flex justify-between">
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveGalleryItem(index, -1)}
+                        disabled={index === 0}
+                        className="rounded-md bg-white/90 p-1 text-gray-700 shadow-sm disabled:opacity-30"
+                        aria-label="Переместить левее"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveGalleryItem(index, 1)}
+                        disabled={index === gallery.length - 1}
+                        className="rounded-md bg-white/90 p-1 text-gray-700 shadow-sm disabled:opacity-30"
+                        aria-label="Переместить правее"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => updateField("gallery", gallery.filter((_, i) => i !== index))}
+                      className="rounded-md bg-white/90 p-1 text-red-600 shadow-sm"
+                      aria-label="Удалить фото"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  value={item.caption ?? ""}
+                  onChange={(e) =>
+                    updateField(
+                      "gallery",
+                      gallery.map((g, i) => (i === index ? { ...g, caption: e.target.value } : g)),
+                    )
+                  }
+                  placeholder="Подпись"
+                  maxLength={120}
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        {gallery.length < MAX_CARD_GALLERY && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => galleryInputRef.current?.click()}
+            disabled={uploadingGallery > 0}
+          >
+            {uploadingGallery > 0 ? (
+              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+            ) : (
+              <ImagePlus className="w-4 h-4 mr-1" />
+            )}
+            {uploadingGallery > 0 ? `Загружаем… осталось ${uploadingGallery}` : "Добавить фото"}
+          </Button>
+        )}
+        <input
+          ref={galleryInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => void handleGalleryUpload(e)}
+        />
+        {gallery.length > galleryLimit && (
+          <p className="mt-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900" data-upsell="card-gallery">
+            Клиенты видят первые {galleryLimit} фото, ещё {gallery.length - galleryLimit} покажутся на PRO.{" "}
+            <Link href="/dashboard/subscription" className="font-semibold underline">
+              Подключить PRO
+            </Link>
+          </p>
+        )}
+        {errors.gallery && <p className="mt-2 text-sm text-red-600">{errors.gallery}</p>}
       </Card>
 
       <Card>
@@ -651,7 +813,7 @@ export default function BusinessCardConstructor({
         </div>
       </Card>
 
-      <Button onClick={handleSave} disabled={saving || uploadingAvatar}>
+      <Button onClick={handleSave} disabled={saving || uploadingAvatar || uploadingGallery > 0}>
         {saving ? (
           <>
             <Loader2 className="w-4 h-4 mr-2 animate-spin" />

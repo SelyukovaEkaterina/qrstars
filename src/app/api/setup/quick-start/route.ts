@@ -40,6 +40,7 @@ import { issueProIntroOffer } from "@/lib/subscription-intro-offer";
 import {
   cardTextFieldsFromBody,
   maxHref,
+  normalizeCardGallery,
   normalizeCardServices,
   phoneDigits,
   sanitizeSocialLinksInput,
@@ -245,10 +246,12 @@ export async function POST(request: Request) {
         });
         const services = normalizeCardServices(raw.services);
         const socialLinks = sanitizeSocialLinksInput(raw.socialLinks);
+        const gallery = normalizeCardGallery(raw.gallery);
         importedCardData = {
           ...Object.fromEntries(Object.entries(textFields).filter(([, v]) => v)),
           ...(services.length ? { services } : {}),
           ...(socialLinks.length ? { socialLinks } : {}),
+          ...(gallery.length ? { gallery } : {}),
         };
       }
     } catch {

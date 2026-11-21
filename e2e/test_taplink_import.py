@@ -57,6 +57,10 @@ def test_quick_start_card_with_imported_fields(base_url):
             {"type": "custom", "url": "https://dikidi.net/123", "label": "Онлайн-запись"},
             {"type": "vk", "url": "https://vk.com/salon_rose"},
         ],
+        "gallery": [
+            {"url": "/storage/imports/u/1.jpg", "caption": "Омбре"},
+            {"url": "javascript:alert(1)"},
+        ],
     }
     r = session.post(
         f"{base_url}/api/setup/quick-start",
@@ -87,6 +91,7 @@ def test_quick_start_card_with_imported_fields(base_url):
     assert card["workHours"] == "Ежедневно с 10:00 до 22:00"
     assert card["services"] == [{"name": "Маникюр", "price": "1 500 ₽"}]
     assert [link["url"] for link in card["socialLinks"]] == ["https://dikidi.net/123", "https://vk.com/salon_rose"]
+    assert card["gallery"] == [{"url": "/storage/imports/u/1.jpg", "caption": "Омбре"}]
 
 
 def test_quick_start_ignores_broken_imported_card(base_url):

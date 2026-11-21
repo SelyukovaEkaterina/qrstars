@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { resolveBrandSettings } from "@/lib/brand-theme";
 import { isUnassignedProjectId, projectQrcodesPath } from "@/lib/project-routes";
-import { normalizeCardServices, parseCardSocialLinks } from "@/lib/business-card";
+import { normalizeCardGallery, normalizeCardServices, parseCardSocialLinks } from "@/lib/business-card";
 import ProjectCardEditor from "@/components/dashboard/project/ProjectCardEditor";
 import { establishmentHasPaidFeatures, establishmentMicrositeAccess } from "@/lib/establishment-access";
 import { isMicrositeFrozen } from "@/lib/qr-mode-access";
@@ -53,6 +53,7 @@ export default async function ProjectCardPage({
           ...est.businessCard,
           socialLinks: parseCardSocialLinks(est.businessCard.socialLinks),
           services: normalizeCardServices(est.businessCard.services),
+          gallery: normalizeCardGallery(est.businessCard.gallery),
         }),
       )
     : null;
@@ -67,6 +68,7 @@ export default async function ProjectCardPage({
           pageAppearance={brand.pageAppearance}
           cardQrcodes={est.qrcodes}
           welcome={welcome === "1"}
+          hasPaidFeatures={hasPaidFeatures}
           cardSite={
             est._count.qrcodes === 0
               ? {

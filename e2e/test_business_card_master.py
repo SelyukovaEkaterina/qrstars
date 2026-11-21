@@ -195,6 +195,54 @@ def test_business_card_master_fields_are_normalized_and_rendered(base_url):
     assert "Ежедневно 8:00–21:00" in page
 
 
+def test_business_card_gallery_is_saved_and_rendered(base_url):
+    session, _ = new_user_session(base_url)
+    created = quick_start_card(session, base_url).json()
+    card_id = session.get(f"{base_url}/api/business-cards").json()["businessCards"][0]["id"]
+
+    gallery = [
+        {"url": "/storage/works/one.jpg", "caption": "  Щиток под ключ  "},
+        {"url": "javascript:alert(1)", "caption": "плохая"},
+        {"url": "//evil.example/x.jpg"},
+        {"url": "https://example.com/two.png"},
+    ] + [{"url": f"/storage/works/{i}.jpg"} for i in range(20)]
+    r = session.put(f"{base_url}/api/business-cards", json={"id": card_id, "gallery": gallery})
+    assert r.status_code == 200, r.text
+    saved = r.json()["businessCard"]["gallery"]
+    assert len(saved) == 12
+    assert saved[0] == {"url": "/storage/works/one.jpg", "caption": "Щиток под ключ"}
+    assert saved[1] == {"url": "https://example.com/two.png"}
+    assert all("javascript" not in g["url"] and not g["url"].startswith("//") for g in saved)
+
+    # Без поля gallery в запросе галерея не трогается.
+    r = session.put(f"{base_url}/api/business-cards", json={"id": card_id, "workHours": "с 9 до 18"})
+    assert len(r.json()["businessCard"]["gallery"]) == 12
+
+    page = req_lib.get(f"{base_url}/q/{created['qrcode']['code']}").text
+    assert "Фото работ" in page
+    assert "/storage/works/one.jpg" in page
+    assert "Щиток под ключ" in page
+    assert "evil.example" not in page
+    # На FREE клиенты видят первые 3 фото, остальные сохранены до оплаты.
+    assert "/storage/works/0.jpg" in page
+    assert "/storage/works/1.jpg" not in page
+
+    r = session.put(f"{base_url}/api/business-cards", json={"id": card_id, "gallery": []})
+    assert r.json()["businessCard"]["gallery"] == []
+    assert "Фото работ" not in req_lib.get(f"{base_url}/q/{created['qrcode']['code']}").text
+
+
+def test_business_card_gallery_full_on_pro(base_url, admin_session):
+    session, email = new_user_session(base_url)
+    created = quick_start_card(session, base_url).json()
+    card_id = session.get(f"{base_url}/api/business-cards").json()["businessCards"][0]["id"]
+    gallery = [{"url": f"/storage/works/{i}.jpg"} for i in range(6)]
+    session.put(f"{base_url}/api/business-cards", json={"id": card_id, "gallery": gallery})
+    set_user_plan(admin_session, base_url, "PRO", email=email)
+    page = req_lib.get(f"{base_url}/q/{created['qrcode']['code']}").text
+    assert "/storage/works/5.jpg" in page
+
+
 def test_business_card_rejects_empty_name_on_update(base_url):
     session, _ = new_user_session(base_url)
     quick_start_card(session, base_url)

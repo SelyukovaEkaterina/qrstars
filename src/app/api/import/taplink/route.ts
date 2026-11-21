@@ -5,6 +5,20 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logUserEvent } from "@/lib/user-events-server";
 import { parseTaplinkInput, taplinkToCardDraft, TAPLINK_SKIPPED_LABELS } from "@/lib/taplink-import";
 import { copyTaplinkImage, fetchTaplinkPage } from "@/lib/taplink-fetch";
+import type { CardGalleryItem } from "@/lib/business-card";
+
+async function copyGallery(sources: CardGalleryItem[], userId: string): Promise<CardGalleryItem[]> {
+  const result: (CardGalleryItem | null)[] = new Array(sources.length).fill(null);
+  for (let i = 0; i < sources.length; i += 4) {
+    const chunk = sources.slice(i, i + 4);
+    const urls = await Promise.all(chunk.map((g) => copyTaplinkImage(g.url, userId)));
+    urls.forEach((url, j) => {
+      const src = chunk[j];
+      if (url) result[i + j] = src.caption ? { url, caption: src.caption } : { url };
+    });
+  }
+  return result.filter((g): g is CardGalleryItem => g !== null);
+}
 
 /**
  * Черновик визитки из страницы Taplink. Ничего не сохраняет: мастер или редактор визитки
@@ -39,10 +53,17 @@ export async function POST(request: Request) {
   }
 
   const { draft, report } = taplinkToCardDraft(page.data);
-  const { avatarSourceUrl, ...card } = draft;
-  const avatarUrl = avatarSourceUrl ? await copyTaplinkImage(avatarSourceUrl, userId) : null;
+  const { avatarSourceUrl, gallerySources, ...card } = draft;
+  // Фото копируем к себе параллельно, по 4 за раз: CDN Taplink не любит пачки запросов.
+  const [avatarUrl, gallery] = await Promise.all([
+    avatarSourceUrl ? copyTaplinkImage(avatarSourceUrl, userId) : Promise.resolve(null),
+    copyGallery(gallerySources, userId),
+  ]);
   const skipped = Object.keys(report.skipped).map((type) => TAPLINK_SKIPPED_LABELS[type] ?? type);
-  const imported = avatarSourceUrl && !avatarUrl ? report.imported.filter((x) => x !== "фото") : report.imported;
+  const imported = report.imported
+    .filter((x) => !(x === "фото" && avatarSourceUrl && !avatarUrl))
+    .map((x) => (x.startsWith("фото работ:") ? `фото работ: ${gallery.length}` : x))
+    .filter((x) => x !== "фото работ: 0");
 
   logUserEvent(userId, "dash.taplink_import", {
     ok: true,
@@ -50,13 +71,14 @@ export async function POST(request: Request) {
     fields: imported.length,
     links: card.socialLinks.length,
     services: card.services.length,
+    gallery: gallery.length,
     skipped: Object.keys(report.skipped),
   });
 
   return NextResponse.json({
     ok: true,
     sourceUrl: `https://taplink.cc/${parsed.slug}`,
-    card: { ...card, avatarUrl },
+    card: { ...card, avatarUrl, gallery },
     imported,
     skipped,
   });

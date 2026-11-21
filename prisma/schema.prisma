@@ -557,6 +557,8 @@ model BusinessCard {
   workHours   String?
   /// Ссылка на отзывы о мастере (Авито, Профи, Яндекс Карты).
   reviewsUrl  String?
+  /// Фото работ: [{ url, caption? }], до 12. url — наше хранилище (`/storage/…`) или http(s).
+  gallery     Json     @default("[]")
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

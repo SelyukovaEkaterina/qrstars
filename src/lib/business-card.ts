@@ -26,6 +26,41 @@ export type CardService = {
   price: string;
 };
 
+/** Фото работ на визитке. */
+export type CardGalleryItem = {
+  url: string;
+  caption?: string;
+};
+
+export const MAX_CARD_GALLERY = 12;
+/** На FREE клиенты видят первые 3 фото; сохраняется до 12 — остальные появятся после оплаты. */
+export const FREE_CARD_GALLERY = 3;
+const GALLERY_CAPTION_MAX = 120;
+
+/** Картинка галереи: файл из нашего хранилища (`/storage/…`, `/covers/…`) или http(s). */
+export function safeImageUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim();
+  if (!value || value.length > 2000) return null;
+  if (/^\/(?!\/)[^\s"'<>\\]*$/.test(value)) return value;
+  return /^https?:\/\//i.test(value) ? safeHttpUrl(value) : null;
+}
+
+export function normalizeCardGallery(raw: unknown): CardGalleryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const result: CardGalleryItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const url = safeImageUrl(rec.url);
+    if (!url) continue;
+    const caption = cleanString(rec.caption, GALLERY_CAPTION_MAX);
+    result.push(caption ? { url, caption } : { url });
+    if (result.length >= MAX_CARD_GALLERY) break;
+  }
+  return result;
+}
+
 export interface PublicBusinessCard {
   id: string;
   fullName: string;
@@ -48,6 +83,7 @@ export interface PublicBusinessCard {
   serviceArea?: string | null;
   workHours?: string | null;
   reviewsUrl?: string | null;
+  gallery?: CardGalleryItem[];
 }
 
 /** Строка `BusinessCard` из БД (или кэша скана) — только поля, нужные гостю. */
@@ -73,6 +109,7 @@ export interface BusinessCardRow {
   serviceArea?: string | null;
   workHours?: string | null;
   reviewsUrl?: string | null;
+  gallery?: unknown;
 }
 
 export const MAX_CARD_SERVICES = 30;
@@ -143,8 +180,11 @@ export function sanitizeSocialLinksInput(raw: unknown): Array<Record<string, str
   return result;
 }
 
-/** Данные для страницы гостя: ссылки уже проверены, не-http значения в браузер не уходят. */
-export function toPublicBusinessCard(bc: BusinessCardRow): PublicBusinessCard {
+/**
+ * Данные для страницы гостя: ссылки уже проверены, не-http значения в браузер не уходят.
+ * `paid` — PRO/«Сеть» у владельца: без него галерея обрезается до FREE_CARD_GALLERY.
+ */
+export function toPublicBusinessCard(bc: BusinessCardRow, opts: { paid?: boolean } = {}): PublicBusinessCard {
   return {
     id: bc.id,
     fullName: bc.fullName,
@@ -179,6 +219,7 @@ export function toPublicBusinessCard(bc: BusinessCardRow): PublicBusinessCard {
     serviceArea: bc.serviceArea ?? null,
     workHours: bc.workHours ?? null,
     reviewsUrl: safeHttpUrl(bc.reviewsUrl),
+    gallery: normalizeCardGallery(bc.gallery).slice(0, opts.paid ? MAX_CARD_GALLERY : FREE_CARD_GALLERY),
   };
 }
 

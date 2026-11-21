@@ -18,6 +18,7 @@ import type { SiteTemplateId } from "@/lib/site-templates";
 import { scanUrlForCode } from "@/lib/utils";
 import { projectQrNewPath, projectQrPath } from "@/lib/project-routes";
 import type { PageAppearance } from "@/lib/brand-theme";
+import { FREE_CARD_GALLERY, MAX_CARD_GALLERY } from "@/lib/business-card";
 
 interface ProjectCardEditorProps {
   projectId: string;
@@ -26,6 +27,8 @@ interface ProjectCardEditorProps {
   pageAppearance: PageAppearance;
   cardQrcodes: Array<{ id: string; code: string; label: string | null }>;
   welcome?: boolean;
+  /** PRO/«Сеть» у владельца проекта: на FREE клиенты видят FREE_CARD_GALLERY фото. */
+  hasPaidFeatures?: boolean;
   shortAddress?: { hasPaidFeatures: boolean; slug: string | null; suggestion: string } | null;
   /** Сайт-визитка для компьютера; null — у проекта микросайт, сайт строится из него. */
   cardSite?: { template: SiteTemplateId; hasPaidFeatures: boolean; frozen: boolean } | null;
@@ -40,6 +43,7 @@ export default function ProjectCardEditor({
   pageAppearance,
   cardQrcodes,
   welcome = false,
+  hasPaidFeatures = false,
   shortAddress = null,
   cardSite = null,
   metrika = null,
@@ -90,6 +94,7 @@ export default function ProjectCardEditor({
       avatarUrl: pick(card.avatarUrl, base.avatarUrl),
       services: card.services.length ? card.services : base.services,
       socialLinks: card.socialLinks.length ? card.socialLinks : base.socialLinks,
+      gallery: card.gallery?.length ? card.gallery : base.gallery,
     });
     setImportNonce((n) => n + 1);
   };
@@ -255,6 +260,7 @@ export default function ProjectCardEditor({
             onSave={handleSave}
             onChange={setPreview}
             saving={saving}
+            galleryLimit={hasPaidFeatures ? MAX_CARD_GALLERY : FREE_CARD_GALLERY}
           />
         </div>
 
@@ -267,6 +273,7 @@ export default function ProjectCardEditor({
                   ...preview,
                   id: preview.id ?? "preview",
                   services: (preview.services ?? []).filter((s) => s.name.trim()),
+                  gallery: (preview.gallery ?? []).slice(0, hasPaidFeatures ? MAX_CARD_GALLERY : FREE_CARD_GALLERY),
                 }}
                 brandColor={brandColor}
                 pageAppearance={pageAppearance}

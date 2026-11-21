@@ -66,7 +66,7 @@ export async function buildMicrositeLandingProps(
   const businessCard = resolveBusinessCard(est, null);
   const wifiConfig = resolveWifiConfig(est, null);
 
-  const safeCard = businessCard ? toPublicBusinessCard(businessCard) : null;
+  const safeCard = businessCard ? toPublicBusinessCard(businessCard, { paid: isPro }) : null;
 
   const extraMenuIds = Object.values(moduleTypes).filter(m => m.type === "menu").map(m => m.instanceId);
   const extraBcIds = Object.values(moduleTypes).filter(m => m.type === "businessCard").map(m => m.instanceId);
@@ -110,7 +110,7 @@ export async function buildMicrositeLandingProps(
     extraBusinessCards: JSON.parse(
       JSON.stringify(
         extraBusinessCards.map((bc: Record<string, unknown>) =>
-          toPublicBusinessCard(bc as unknown as BusinessCardRow),
+          toPublicBusinessCard(bc as unknown as BusinessCardRow, { paid: isPro }),
         ),
       ),
     ),

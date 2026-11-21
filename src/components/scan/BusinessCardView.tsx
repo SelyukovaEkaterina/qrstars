@@ -16,6 +16,7 @@ import { useBrandThemeScan, type BrandThemeScanProps } from "@/components/scan/b
 import ConsentCheckbox from "@/components/scan/ConsentCheckbox";
 import { useCardContactForm } from "@/components/scan/use-card-contact-form";
 import DesktopCardSite from "@/components/scan/site/DesktopCardSite";
+import CardGallery from "@/components/scan/CardGallery";
 import SiteTemplateSwitcher from "@/components/scan/site/SiteTemplateSwitcher";
 import { useInitialSearch, useWideScreen } from "@/components/scan/site/use-wide-screen";
 import { isSiteTemplateId, type SiteTemplateId } from "@/lib/site-templates";
@@ -24,6 +25,7 @@ import {
   buildBusinessCardVCard,
   cardChipLinks,
   cardMessengerButtons,
+  normalizeCardGallery,
   normalizeCardServices,
   safeHttpUrl,
   telHref,
@@ -176,6 +178,7 @@ function MobileBusinessCard({
   const messengers = useMemo(() => cardMessengerButtons(card), [card]);
   const chips = useMemo(() => cardChipLinks(card), [card]);
   const services = useMemo(() => normalizeCardServices(card.services), [card.services]);
+  const gallery = useMemo(() => normalizeCardGallery(card.gallery), [card.gallery]);
   const websiteHref = safeHttpUrl(card.website);
   const reviewsHref = safeHttpUrl(card.reviewsUrl);
   const tipsHref = safeHttpUrl(card.tipsUrl);
@@ -361,6 +364,15 @@ function MobileBusinessCard({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {gallery.length > 0 && (
+            <div className="px-6 pb-4">
+              <h2 className="text-sm font-semibold mb-2" style={{ color: headingColor(isBg) }}>
+                Фото работ
+              </h2>
+              <CardGallery items={gallery} alt={card.fullName} columns={3} radius={10} />
             </div>
           )}
 

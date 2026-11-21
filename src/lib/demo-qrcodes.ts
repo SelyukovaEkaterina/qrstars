@@ -261,6 +261,14 @@ export const demoBusinessCard = {
     { type: "vk", url: "https://vk.com" },
   ],
   accentColor: "#4f46e5",
+  gallery: [
+    { url: "/demo/menu/cappuccino.jpg", caption: "Капучино на альтернативном молоке" },
+    { url: "/demo/menu/croissant.jpg", caption: "Круассаны — печём каждое утро" },
+    { url: "/demo/menu/syrniki.jpg", caption: "Сырники со сметаной и ягодами" },
+    { url: "/demo/menu/avocado-toast.jpg", caption: "Тост с авокадо" },
+    { url: "/demo/menu/cheesecake.jpg", caption: "Чизкейк «Нью-Йорк»" },
+    { url: "/demo/menu/raf-vanilla.jpg", caption: "Раф ванильный" },
+  ],
 };
 
 /** Визитка мастера для лендинга «QR-визитка для мастера» (/q/demo-master). */
@@ -527,6 +535,14 @@ export const demo2BusinessCard = {
     { type: "vk", url: "https://vk.com" },
   ],
   accentColor: "#dc2626",
+  gallery: [
+    { url: "/demo/tire/tire-mounting.jpg", caption: "Шиномонтаж на станке без рычага" },
+    { url: "/demo/tire/wheel-balancing.jpg", caption: "Балансировка" },
+    { url: "/demo/tire/tire-puncture.jpg", caption: "Ремонт прокола жгутом и грибком" },
+    { url: "/demo/tire/wheel-alignment.jpg", caption: "Развал-схождение 3D" },
+    { url: "/demo/tire/suv-tire.jpg", caption: "Колёса внедорожников до R22" },
+    { url: "/demo/tire/tire-storage.jpg", caption: "Сезонное хранение" },
+  ],
   services: [
     { name: "Шиномонтаж R13–R16, комплект", price: "от 1 600 ₽" },
     { name: "Шиномонтаж R17–R19, комплект", price: "от 2 400 ₽" },
@@ -652,6 +668,14 @@ export const demo3BusinessCard = {
     { type: "vk", url: "https://vk.com" },
   ],
   accentColor: "#0891b2",
+  gallery: [
+    { url: "/demo/dental/dental-whitening.jpg", caption: "Отбеливание ZOOM 4" },
+    { url: "/demo/dental/dental-veneer.jpg", caption: "Виниры" },
+    { url: "/demo/dental/dental-implant.jpg", caption: "Имплантация" },
+    { url: "/demo/dental/dental-crown.jpg", caption: "Коронки" },
+    { url: "/demo/dental/dental-cleaning.jpg", caption: "Профессиональная гигиена" },
+    { url: "/demo/dental/dental-exam.jpg", caption: "Консультация и план лечения" },
+  ],
   services: [
     { name: "Консультация и план лечения", price: "бесплатно" },
     { name: "Профессиональная гигиена", price: "4 900 ₽" },
