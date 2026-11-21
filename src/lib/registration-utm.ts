@@ -100,7 +100,7 @@ export function rememberRegistrationUtm(search: string): void {
   }
   // Сценарий (`intent`, `plan`) — чтобы после VK / Яндекс открылся нужный мастер,
   // а не общий выбор из шести карточек.
-  if (params.get("intent") || params.get("plan")) {
+  if (params.get("intent") || params.get("plan") || params.get("taplink")) {
     document.cookie =
       `${REGISTRATION_START_COOKIE}=${encodeURIComponent(buildDashboardStartUrl(params))}` +
       `; Path=/; Max-Age=${REGISTRATION_UTM_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
@@ -161,7 +161,12 @@ export function buildDashboardStartUrl(searchParams: URLSearchParams): string {
   const utm = parseRegistrationUtmFromSearchParams(searchParams);
   const params = utm ? registrationUtmToSearchParams(utm) : new URLSearchParams();
   const intent = searchParams.get("intent")?.trim();
+  // Переезд с Taplink (`?taplink=имя`): ссылка доезжает до мастера визитки.
+  const taplink = searchParams.get("taplink")?.trim();
+  const taplinkSlug = taplink && /^[A-Za-z0-9_.-]{1,64}$/.test(taplink) ? taplink : null;
   if (intent) params.set("intent", intent);
+  else if (taplinkSlug) params.set("intent", "card");
+  if (taplinkSlug) params.set("taplink", taplinkSlug);
   const plan = parseRequestedPlanParam(searchParams.get("plan"));
   if (plan) params.set("plan", plan.toLowerCase());
   const qs = params.toString();
@@ -173,6 +178,9 @@ const DEFAULT_REGISTER_SUBTITLE =
 
 /** Подзаголовок на /register по UTM-кампании. */
 export function resolveRegistrationSubtitle(searchParams: URLSearchParams): string {
+  if (searchParams.get("taplink")) {
+    return "Перенесём вашу страницу с Taplink в QR-визитку — бесплатно";
+  }
   const intent = (searchParams.get("intent") ?? "").trim().toLowerCase();
   if (intent === "redirect") {
     return "Создайте динамический QR — ссылку можно менять после печати";

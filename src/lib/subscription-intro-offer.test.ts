@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import {
   PLAN_PRICING,
   PRO_INTRO_OFFER,
-  PRO_YEARLY_SAVINGS_PERCENT,
+  PRO_TAPLINK_OFFER,
   calcSubscriptionAmount,
 } from "@/lib/plans";
 import {
@@ -54,14 +54,16 @@ function state(patch: Partial<LifecycleUserState>): LifecycleUserState {
 const NOW = new Date("2026-10-18T09:00:00.000Z");
 
 describe("PRO intro offer price", () => {
-  it("sells the first PRO year at the half-year price", () => {
-    assert.equal(PLAN_PRICING.PRO.halfYearRub, 990);
-    assert.equal(PLAN_PRICING.PRO.yearlyRub, 1490);
-    assert.equal(PRO_YEARLY_SAVINGS_PERCENT, 25);
-    assert.equal(PRO_INTRO_OFFER.yearlyRub, 990);
-    assert.equal(PRO_INTRO_OFFER.discountPercent, 34);
+  it("sells the first PRO year below the catalog price", () => {
+    assert.equal(PLAN_PRICING.PRO.yearlyRub, 990);
+    assert.equal(PRO_INTRO_OFFER.yearlyRub, 750);
+    assert.equal(PRO_INTRO_OFFER.discountPercent, 24);
+    assert.equal(PRO_TAPLINK_OFFER.yearlyRub, 900);
+    assert.ok(PRO_TAPLINK_OFFER.yearlyRub < PLAN_PRICING.PRO.yearlyRub);
+    assert.notEqual(PRO_TAPLINK_OFFER.campaignKey, PRO_INTRO_OFFER.campaignKey);
+    // Старые полугодовые подписки продлеваются по прежней цене.
     assert.equal(calcSubscriptionAmount("PRO", "halfyear", 1), 990);
-    assert.equal(calcSubscriptionAmount("PRO", "yearly", 1), 1490);
+    assert.equal(calcSubscriptionAmount("PRO", "yearly", 1), 990);
     assert.equal(PRO_INTRO_OFFER.validDays, 7);
     assert.equal(PRO_INTRO_OFFER.maxPerDay, 5);
     assert.equal(proIntroOfferDailyCapReached(4), false);
@@ -113,9 +115,9 @@ describe("PRO intro offer eligibility", () => {
 
   it("reminds only while the unused code has at most two days left", () => {
     const offer = {
-      code: "YEAR990-ABC234",
-      amountRub: 990,
-      listAmountRub: 1490,
+      code: "YEAR750-ABC234",
+      amountRub: 750,
+      listAmountRub: 990,
       expiresAt: new Date(NOW.getTime() + 36 * 60 * 60 * 1000),
       usedAt: null,
     };
@@ -148,9 +150,9 @@ describe("PRO intro offer eligibility", () => {
 
 describe("PRO intro offer email", () => {
   const sampleOffer = {
-    code: "YEAR990-ABC234",
-    amountRub: 990,
-    listAmountRub: 1490,
+    code: "YEAR750-ABC234",
+    amountRub: 750,
+    listAmountRub: 990,
     expiresAt: new Date("2026-10-25T10:00:00.000Z"),
     usedAt: null,
   };
@@ -158,9 +160,9 @@ describe("PRO intro offer email", () => {
   it("prints the personal code, both prices, and the deadline", () => {
     process.env.NEXTAUTH_SECRET ??= "test-secret";
     const html = renderProOfferD14Email(state({ proIntroOffer: sampleOffer }));
-    assert.match(html, /YEAR990-ABC234/);
+    assert.match(html, /YEAR750-ABC234/);
+    assert.match(html, /750/);
     assert.match(html, /990/);
-    assert.match(html, /1\s490/);
     assert.match(html, /25 октября/);
     assert.match(html, /следующего года/);
   });

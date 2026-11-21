@@ -220,7 +220,7 @@ export default function LandingProPaywall({
             <span className="font-semibold text-gray-900">
               {formatRub(PLAN_PRICING.PRO.yearlyRub)}/год
             </span>{" "}
-            — {PLAN_PRICING.PRO.yearlyNote} · или {formatRub(PLAN_PRICING.PRO.halfYearRub)} за полгода
+            — {PLAN_PRICING.PRO.yearlyNote}
           </p>
 
           <div className="mt-3 flex flex-col sm:flex-row gap-2">

@@ -190,7 +190,7 @@ export default function QRAnimationPanel({
     }
   };
 
-  const proPrice = formatRub(PLAN_PRICING.PRO.halfYearRub);
+  const proPrice = formatRub(PLAN_PRICING.PRO.yearlyRub);
 
   return (
     <div className="space-y-3">
@@ -272,7 +272,7 @@ export default function QRAnimationPanel({
             <Lock size={14} /> Анимированный QR — в тарифе PRO
           </p>
           <p className="mt-1 text-xs text-indigo-800">
-            Посмотреть можно бесплатно, скачать GIF — на PRO, {proPrice} за полгода. Там же White Label, микросайт и анкеты без лимита.
+            Посмотреть можно бесплатно, скачать GIF — на PRO, {proPrice} в год. Там же White Label, микросайт и анкеты без лимита.
           </p>
           <Link
             href="/dashboard/subscription"

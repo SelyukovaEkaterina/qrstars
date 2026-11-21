@@ -3,7 +3,7 @@
  * Компактный блок цен для SEO-страниц: FREE / PRO / «Сеть».
  * Суммы — только из `src/lib/plans.ts` (через `lib/prices.ts`), состав — по теме страницы.
  */
-import { NETWORK_INCLUDED, NETWORK_YEARLY, PRO_HALFYEAR, PRO_YEARLY } from '../../lib/prices';
+import { NETWORK_INCLUDED, NETWORK_YEARLY, PRO_YEARLY, PRO_YEARLY_NOTE } from '../../lib/prices';
 
 interface Props {
   title?: string;
@@ -29,8 +29,8 @@ const { title = 'Сколько стоит', free, pro } = Astro.props;
       </div>
       <div class="rounded-2xl border-2 border-primary p-5 bg-primary/5">
         <div class="text-sm font-semibold text-primary uppercase tracking-wide">PRO</div>
-        <div class="text-2xl font-extrabold mt-1">от {PRO_HALFYEAR} <span class="text-base font-semibold text-slate-500">за полгода</span></div>
-        <div class="text-sm text-slate-500">или {PRO_YEARLY} за год</div>
+        <div class="text-2xl font-extrabold mt-1">{PRO_YEARLY} <span class="text-base font-semibold text-slate-500">за год</span></div>
+        <div class="text-sm text-slate-500">{PRO_YEARLY_NOTE}</div>
         <ul class="mt-4 space-y-2 text-sm text-slate-700">
           <li class="flex gap-2"><i class="fa-solid fa-check text-primary mt-1 shrink-0"></i><span>Всё, что в FREE</span></li>
           {pro.map((item) => (

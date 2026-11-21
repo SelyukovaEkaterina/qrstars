@@ -36,7 +36,14 @@ import { ensureQrStylePresets } from "@/lib/ensure-qr-style-presets";
 import { isGeneratorStyleLayout } from "@/lib/generator-style";
 import { isBuiltInQrStyleTemplateId, qrStylePresetTemplateId } from "@/lib/qr-code-templates";
 import { findRedirectUrlProblem } from "@/lib/redirect-url";
-import { cardTextFieldsFromBody, maxHref, phoneDigits } from "@/lib/business-card";
+import { issueProIntroOffer } from "@/lib/subscription-intro-offer";
+import {
+  cardTextFieldsFromBody,
+  maxHref,
+  normalizeCardServices,
+  phoneDigits,
+  sanitizeSocialLinksInput,
+} from "@/lib/business-card";
 import { ensureDefaultEmailContact } from "@/lib/owner-messenger-notify";
 import { extractPastedUrl, normalizeTwoGisUrl, twoGisUrlError } from "@/lib/two-gis-url";
 
@@ -141,6 +148,8 @@ export async function POST(request: Request) {
     telegram?: string;
     maxUrl?: string;
     serviceArea?: string;
+    /** Импорт с Taplink (JSON): описание, фото, услуги, ссылки — поверх полей мастера. */
+    importedCard?: string;
   };
 
   let establishmentId = rawEstablishmentId?.trim() || undefined;
@@ -221,6 +230,45 @@ export async function POST(request: Request) {
     maxUrl: body.maxUrl?.trim() ? maxHref(body.maxUrl) ?? body.maxUrl : body.maxUrl,
     serviceArea: body.serviceArea,
   });
+  // Импорт с Taplink: поля мастера важнее, из импорта — только то, чего в мастере нет.
+  let importedCardData: Record<string, unknown> = {};
+  if (intent === "card" && typeof body.importedCard === "string" && body.importedCard.length < 100_000) {
+    try {
+      const raw = JSON.parse(body.importedCard) as Record<string, unknown>;
+      if (raw && typeof raw === "object") {
+        const textFields = cardTextFieldsFromBody({
+          about: raw.about ?? undefined,
+          avatarUrl: raw.avatarUrl ?? undefined,
+          email: raw.email ?? undefined,
+          address: raw.address ?? undefined,
+          workHours: raw.workHours ?? undefined,
+        });
+        const services = normalizeCardServices(raw.services);
+        const socialLinks = sanitizeSocialLinksInput(raw.socialLinks);
+        importedCardData = {
+          ...Object.fromEntries(Object.entries(textFields).filter(([, v]) => v)),
+          ...(services.length ? { services } : {}),
+          ...(socialLinks.length ? { socialLinks } : {}),
+        };
+      }
+    } catch {
+      importedCardData = {};
+    }
+  }
+  // Переехал с Taplink на FREE — персональный код «год PRO за 900 ₽» (PRO_TAPLINK_OFFER) на 7 дней
+  // (тот же механизм, что письмо pro_offer_d14; страница тарифов подставляет цену сама).
+  const issueTaplinkOffer = async () => {
+    if (intent !== "card" || Object.keys(importedCardData).length === 0) return null;
+    if (hasPaidFeatures(effectivePlan(await findActiveSubscription(userId)))) return null;
+    try {
+      const offer = await issueProIntroOffer(userId, new Date(), "taplink");
+      if (offer.usedAt) return null;
+      return { amountRub: offer.amountRub, listAmountRub: offer.listAmountRub, expiresAt: offer.expiresAt };
+    } catch (err) {
+      console.error("[quick-start] taplink offer failed", err);
+      return null;
+    }
+  };
   if (intent === "card" && body.maxUrl?.trim() && !maxHref(body.maxUrl)) {
     return NextResponse.json(
       { error: "Ссылка на MAX должна вести на профиль, например https://max.ru/…" },
@@ -365,6 +413,7 @@ export async function POST(request: Request) {
   const cardCreateData = (fullName: string) => ({
     user: { connect: { id: userId } },
     fullName: fullName.slice(0, 200),
+    ...importedCardData,
     ...cardFields,
     contactEnabled: !!cardContactMessengerId,
     ...(cardContactMessengerId
@@ -511,8 +560,10 @@ export async function POST(request: Request) {
       return qr;
     });
 
+    const taplinkOffer = await issueTaplinkOffer();
     return NextResponse.json({
       intent,
+      ...(taplinkOffer ? { taplinkOffer } : {}),
       ...(intent === "menu" ? { menuReused } : {}),
       ...(attachedToExisting ? { attachedToExisting: true } : {}),
       establishment: {
@@ -611,8 +662,10 @@ export async function POST(request: Request) {
     return { establishment, qrcode };
   });
 
+    const taplinkOffer = await issueTaplinkOffer();
     return NextResponse.json({
       intent,
+      ...(taplinkOffer ? { taplinkOffer } : {}),
       establishment: {
         id: establishment.id,
         name: establishment.name,

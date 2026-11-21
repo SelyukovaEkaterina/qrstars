@@ -132,6 +132,8 @@ interface BusinessCardConstructorProps {
   /** Каждое изменение формы — для живого превью. */
   onChange?: (data: BusinessCardFormData) => void;
   saving?: boolean;
+  /** Смена ключа перезаливает форму из `initialData` (импорт с Taplink). */
+  syncKey?: string;
 }
 
 export default function BusinessCardConstructor({
@@ -139,8 +141,9 @@ export default function BusinessCardConstructor({
   onSave,
   onChange,
   saving,
+  syncKey,
 }: BusinessCardConstructorProps) {
-  const cardSyncKey = initialData?.id ?? "new";
+  const cardSyncKey = syncKey ?? initialData?.id ?? "new";
   const [card, setCard] = useSyncPropState(
     initialData ? { ...defaultCard, ...initialData } : defaultCard,
     cardSyncKey

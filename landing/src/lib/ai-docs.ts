@@ -21,9 +21,9 @@ export const PRODUCT_SUMMARY =
 export function plansMarkdown(): string {
   const lines = [
     `- **FREE** — 0 ₽ навсегда, ${PLANS.FREE.establishmentLimitNote}. ${PLANS.FREE.features.join('; ')}.`,
-    `- **PRO** — ${rub(PLAN_PRICING.PRO.halfYearRub)} за полгода или ${rub(PLAN_PRICING.PRO.yearlyRub)} в год (${PLAN_PRICING.PRO.yearlyNote}), ${PLANS.PRO.establishmentLimitNote}. ${PLANS.PRO.features.join('; ')}.`,
+    `- **PRO** — ${rub(PLAN_PRICING.PRO.yearlyRub)} в год (${PLAN_PRICING.PRO.yearlyNote}), ${PLANS.PRO.establishmentLimitNote}. ${PLANS.PRO.features.join('; ')}.`,
     `- **Сеть** — ${rub(PLAN_PRICING.NETWORK.yearlyRub)} в год, до ${PLAN_PRICING.NETWORK.includedEstablishments} проектов. ${PLANS.NETWORK.features.join('; ')}. ${CUSTOM_PLAN_HINT}`,
-    '- QR-кодов внутри проекта — без лимита на всех тарифах. Оплата — Robokassa: PRO на полгода или год, «Сеть» на год.',
+    '- QR-кодов внутри проекта — без лимита на всех тарифах. Оплата — Robokassa: PRO и «Сеть» — на год.',
   ];
   return lines.join('\n');
 }

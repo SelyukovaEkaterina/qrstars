@@ -41,7 +41,7 @@ export default function MetrikaCounterSettings({
 
   // Без PRO — промо. Счётчик, подключённый на PRO, остаётся виден: его можно только отключить.
   if (!hasPaidFeatures && !initialCounterId) {
-    const price = PLAN_PRICING.PRO.halfYearRub.toLocaleString("ru-RU");
+    const price = PLAN_PRICING.PRO.yearlyRub.toLocaleString("ru-RU");
     return (
       <Card className="border-indigo-200 bg-indigo-50/60 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -52,7 +52,7 @@ export default function MetrikaCounterSettings({
             </p>
             <p className="mt-1 text-sm text-gray-600">
               Подключите свой счётчик и смотрите в Метрике посещаемость {pageWord}: сколько пришло со сканов QR, сколько по
-              прямой ссылке, какие разделы открывают. PRO — от {price} ₽ за полгода.
+              прямой ссылке, какие разделы открывают. PRO — {price} ₽ в год.
             </p>
           </div>
           <Link

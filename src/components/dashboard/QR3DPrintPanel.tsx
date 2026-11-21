@@ -260,7 +260,7 @@ export default function QR3DPrintPanel({ payload, fileBase }: Props) {
             <Lock size={14} /> Динамический QR для 3D-печати — в тарифе PRO
           </p>
           <p className="mt-1 text-xs text-indigo-800">
-            STL с динамическим кодом — ссылку можно менять после печати — на PRO, {formatRub(PLAN_PRICING.PRO.halfYearRub)} за полгода.
+            STL с динамическим кодом — ссылку можно менять после печати — на PRO, {formatRub(PLAN_PRICING.PRO.yearlyRub)} в год.
             Статический код со ссылкой внутри можно скачать бесплатно на{" "}
             <a href="https://qrstars.ru/qr-kod-dlya-3d-pechati.html" target="_blank" rel="noopener" className="font-semibold underline">
               qrstars.ru

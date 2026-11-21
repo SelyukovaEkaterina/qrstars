@@ -70,7 +70,7 @@ async function main() {
   const { PLAN_PRICING, formatRub } = await import("../src/lib/plans");
   const { suggestMicrositeSlug } = await import("../src/lib/microsite-host");
   const base = getBaseUrl();
-  const proFrom = formatRub(PLAN_PRICING.PRO.halfYearRub);
+  const proFrom = formatRub(PLAN_PRICING.PRO.yearlyRub);
 
   const subs = await prisma.subscription.findMany({
     where: {
@@ -276,7 +276,7 @@ async function main() {
             <p>Это уже работает и бесплатно — по той же ссылке, что зашита в ваш QR-код. Заявки с сайта приходят туда же, куда и раньше.</p>
             ${featureBlock(
               "Свой адрес и 4 шаблона — на PRO",
-              `Ваш адрес мог бы быть <b>${escapeHtml(suggested)}.qrstars.ru</b> — короче и солиднее, его легко продиктовать и поставить в профиль на Авито. Плюс 4 шаблона на выбор и сайт без плашки QrStars. PRO — от ${proFrom} за полгода.`
+              `Ваш адрес мог бы быть <b>${escapeHtml(suggested)}.qrstars.ru</b> — короче и солиднее, его легко продиктовать и поставить в профиль на Авито. Плюс 4 шаблона на выбор и сайт без плашки QrStars. PRO — ${proFrom} в год.`
             )}
             ${publicUrl ? settingsLine : examplesLine}`,
           cta,
@@ -299,7 +299,7 @@ async function main() {
             <p>Из того, что вы уже заполнили в QrStars, — название, адрес, часы, меню — получился сайт для компьютера. Посмотрите его в превью: 4 шаблона, ваш фирменный цвет, светлая и тёмная тема.</p>
             ${featureBlock(
               "Что даёт PRO",
-              `Микросайт по QR для телефона и полноценный сайт по той же ссылке для компьютера. Короткий адрес вида <b>vashe-kafe.qrstars.ru</b> — для поля «Сайт» в Яндекс Картах и 2ГИС. Без плашки QrStars. PRO — от ${proFrom} за полгода.`
+              `Микросайт по QR для телефона и полноценный сайт по той же ссылке для компьютера. Короткий адрес вида <b>vashe-kafe.qrstars.ru</b> — для поля «Сайт» в Яндекс Картах и 2ГИС. Без плашки QrStars. PRO — ${proFrom} в год.`
             )}
             ${examplesLine}`,
           cta: { label: "Посмотреть свой сайт", href: previewUrl },

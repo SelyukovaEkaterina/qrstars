@@ -1,7 +1,22 @@
 import { randomBytes } from "crypto";
 import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import { PLAN_PRICING, PRO_INTRO_OFFER, type BillingPeriod, type PlanId } from "@/lib/plans";
+import {
+  PLAN_PRICING,
+  PRO_INTRO_OFFER,
+  PRO_TAPLINK_OFFER,
+  type BillingPeriod,
+  type PlanId,
+} from "@/lib/plans";
+
+/** Персональные цены PRO: письмо `pro_offer_d14` и переезд с Taplink. Действует самая низкая из активных. */
+export type ProIntroOfferKind = "email" | "taplink";
+
+const OFFER_KINDS: Record<ProIntroOfferKind, { campaignKey: string; codePrefix: string; yearlyRub: number }> = {
+  email: PRO_INTRO_OFFER,
+  taplink: PRO_TAPLINK_OFFER,
+};
+const OFFER_CAMPAIGN_KEYS = Object.values(OFFER_KINDS).map((k) => k.campaignKey);
 
 export const PRO_OFFER_CAMPAIGN_STARTED_AT_KEY = "pro_offer_campaign_started_at";
 
@@ -23,13 +38,13 @@ export type ProIntroOfferRecord = {
   usedAt: Date | null;
 };
 
-function randomOfferCode(): string {
+function randomOfferCode(codePrefix: string): string {
   const bytes = randomBytes(6);
   let suffix = "";
   for (let i = 0; i < 6; i++) {
     suffix += CODE_ALPHABET[bytes[i]! % CODE_ALPHABET.length];
   }
-  return `${PRO_INTRO_OFFER.codePrefix}-${suffix}`;
+  return `${codePrefix}-${suffix}`;
 }
 
 function toRecord(offer: {
@@ -50,15 +65,6 @@ function toRecord(offer: {
   };
 }
 
-export async function findProIntroOffer(userId: string): Promise<ProIntroOfferRecord | null> {
-  const offer = await prisma.subscriptionIntroOffer.findUnique({
-    where: {
-      userId_campaignKey: { userId, campaignKey: PRO_INTRO_OFFER.campaignKey },
-    },
-  });
-  return offer ? toRecord(offer) : null;
-}
-
 export function isProIntroOfferActive(
   offer: ProIntroOfferRecord | null,
   now = new Date()
@@ -71,20 +77,35 @@ export async function findActiveProIntroOffer(
   userId: string,
   now = new Date()
 ): Promise<ProIntroOfferRecord | null> {
-  const offer = await findProIntroOffer(userId);
-  return isProIntroOfferActive(offer, now) ? offer : null;
+  const offer = await prisma.subscriptionIntroOffer.findFirst({
+    where: {
+      userId,
+      campaignKey: { in: OFFER_CAMPAIGN_KEYS },
+      usedAt: null,
+      expiresAt: { gt: now },
+      // Код со старой ценой, которая уже не ниже каталога, — не скидка.
+      amountRub: { lt: PLAN_PRICING.PRO.yearlyRub },
+    },
+    orderBy: [{ amountRub: "asc" }, { expiresAt: "desc" }],
+  });
+  return offer ? toRecord(offer) : null;
 }
 
 /**
  * Создаёт код или обновляет срок, если письмо ещё не было отмечено отправленным
  * и предыдущая попытка не дошла. Повторный вызов после успешной отправки не делается.
  */
-export async function issueProIntroOffer(userId: string, now = new Date()): Promise<ProIntroOfferRecord> {
+export async function issueProIntroOffer(
+  userId: string,
+  now = new Date(),
+  kind: ProIntroOfferKind = "email"
+): Promise<ProIntroOfferRecord> {
+  const config = OFFER_KINDS[kind];
   const expiresAt = new Date(now.getTime() + PRO_INTRO_OFFER.validDays * 24 * 60 * 60 * 1000);
-  const amountRub = PRO_INTRO_OFFER.yearlyRub;
+  const amountRub = config.yearlyRub;
   const listAmountRub = PLAN_PRICING.PRO.yearlyRub;
   const where = {
-    userId_campaignKey: { userId, campaignKey: PRO_INTRO_OFFER.campaignKey },
+    userId_campaignKey: { userId, campaignKey: config.campaignKey },
   };
 
   const existing = await prisma.subscriptionIntroOffer.findUnique({ where });
@@ -102,8 +123,8 @@ export async function issueProIntroOffer(userId: string, now = new Date()): Prom
       const created = await prisma.subscriptionIntroOffer.create({
         data: {
           userId,
-          code: randomOfferCode(),
-          campaignKey: PRO_INTRO_OFFER.campaignKey,
+          code: randomOfferCode(config.codePrefix),
+          campaignKey: config.campaignKey,
           plan: "PRO",
           billing: "yearly",
           amountRub,

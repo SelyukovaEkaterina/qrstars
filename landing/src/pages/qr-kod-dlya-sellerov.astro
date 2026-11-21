@@ -6,7 +6,7 @@
 import Layout from '../layouts/Layout.astro';
 import { generateBrandedQrDataUrl } from '../lib/brandedQr';
 import { appendAttributionParams, registerUrl } from '../lib/utm';
-import { FORM_FREE_LIMIT, PRO_HALFYEAR, PRO_YEARLY } from '../lib/prices';
+import { FORM_FREE_LIMIT, PRO_YEARLY, PRO_YEARLY_NOTE } from '../lib/prices';
 
 const params = Astro.url.searchParams;
 const DEMO_URL = 'https://app.qrstars.ru/q/demo-seller';
@@ -50,7 +50,7 @@ const faq = [
   },
   {
     q: 'Сколько это стоит?',
-    a: `Бесплатно: QR-код на PDF-инструкцию, на любую ссылку или на анкету (до ${FORM_FREE_LIMIT} ответов в месяц). Страница магазина со всеми разделами на одной странице (инструкция, поддержка, отзывы, каталог) — это микросайт, он на тарифе PRO: ${PRO_HALFYEAR} за полгода или ${PRO_YEARLY} за год. На PRO анкета принимает ответы без лимита, их можно выгрузить в Excel. QR-кодов без лимита на всех тарифах.`,
+    a: `Бесплатно: QR-код на PDF-инструкцию, на любую ссылку или на анкету (до ${FORM_FREE_LIMIT} ответов в месяц). Страница магазина со всеми разделами на одной странице (инструкция, поддержка, отзывы, каталог) — это микросайт, он на тарифе PRO: ${PRO_YEARLY} за год. На PRO анкета принимает ответы без лимита, их можно выгрузить в Excel. QR-кодов без лимита на всех тарифах.`,
   },
   {
     q: 'Как сделать сам вкладыш?',
@@ -262,8 +262,8 @@ const related = [
         </div>
         <div class="bg-slate-900 text-white rounded-2xl p-7 shadow-xl">
           <p class="text-sm font-semibold text-teal-300 uppercase tracking-wider">PRO</p>
-          <p class="mt-2 text-3xl font-extrabold">{PRO_HALFYEAR} <span class="text-base font-medium text-slate-300">/ полгода</span></p>
-          <p class="text-sm text-slate-400">или {PRO_YEARLY} за год</p>
+          <p class="mt-2 text-3xl font-extrabold">{PRO_YEARLY} <span class="text-base font-medium text-slate-300">/ год</span></p>
+          <p class="text-sm text-slate-400">{PRO_YEARLY_NOTE}</p>
           <ul class="mt-5 space-y-2 text-slate-200 text-sm">
             <li><i class="fa-solid fa-check text-teal-300 mr-2"></i>Страница магазина со всеми разделами (микросайт)</li>
             <li><i class="fa-solid fa-check text-teal-300 mr-2"></i>Анкета без лимита ответов и выгрузка в Excel</li>

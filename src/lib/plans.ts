@@ -1,15 +1,12 @@
 export type PlanId = "FREE" | "PRO" | "NETWORK";
 
-/** `halfyear` — только PRO (с 2026-11-06), `monthly` — legacy «Сети». */
+/** `halfyear` — legacy PRO (продавался 2026-11-06…2026-11-21), `monthly` — legacy «Сети». */
 export type BillingPeriod = "monthly" | "halfyear" | "yearly";
 
 export interface PlanPricing {
   monthlyRub: number;
   yearlyRub: number;
   yearlyNote: string;
-  /** Оплата на полгода (только PRO). */
-  halfYearRub?: number;
-  halfYearNote?: string;
   /** Тариф продаётся только на год: помесячной оплаты нет. */
   yearlyOnly?: boolean;
 }
@@ -40,15 +37,14 @@ export interface PlanDefinition {
 
 export const PLAN_PRICING = {
   /**
-   * PRO с 2026-11-06: 990 ₽ за полгода или 1 490 ₽ за год (выгоднее на 25%, выбран по умолчанию).
-   * До этого — только год за 990 ₽. monthlyRub — эквивалент года для MRR и подписей.
+   * PRO с 2026-11-21 снова только год за 990 ₽ (тест H-013). 2026-11-06…2026-11-21 было
+   * 990 ₽ за полгода или 1 490 ₽ за год — оплаты из поиска упали с 6 до 1 за сопоставимый период.
+   * monthlyRub — эквивалент года для MRR и подписей.
    */
   PRO: {
-    monthlyRub: 124,
-    yearlyRub: 1490,
-    yearlyNote: "≈124 ₽/мес",
-    halfYearRub: 990,
-    halfYearNote: "≈165 ₽/мес",
+    monthlyRub: 83,
+    yearlyRub: 990,
+    yearlyNote: "≈83 ₽/мес",
   },
   /** «Сеть» с 2026-10-14: 5 заведений за 2 900 ₽/год, только годовая оплата. monthlyRub — эквивалент для MRR. */
   NETWORK: {
@@ -60,22 +56,18 @@ export const PLAN_PRICING = {
   },
 } as const;
 
-/** Годовой PRO дешевле двух полугодий: 1 − 1490 / (2 × 990) ≈ 25%. */
-export const PRO_YEARLY_SAVINGS_PERCENT = Math.round(
-  (1 - PLAN_PRICING.PRO.yearlyRub / (2 * PLAN_PRICING.PRO.halfYearRub)) * 100
-);
+/** Цена старых полугодовых подписок PRO (продление legacy, новые не оформляются). */
+const PRO_LEGACY_HALFYEAR_RUB = 990;
 
 /**
- * Персональная цена PRO: первый год по цене полугода (990 ₽ вместо 1 490 ₽).
+ * Персональная цена PRO на первый год: 750 ₽ вместо 990 ₽ (с 2026-11-21; раньше 990 вместо 1 490).
  * Письмо уходит один раз, когда с первого скана своего QR прошло minDaysSinceFirstScan
  * и сканов уже minScans. Код живёт validDays с момента отправки, напоминание за reminderLeadDays.
  * Действует только на годовую оплату, со следующего года списание по PLAN_PRICING.PRO.yearlyRub.
  */
 export const PRO_INTRO_OFFER = {
-  yearlyRub: PLAN_PRICING.PRO.halfYearRub,
-  discountPercent: Math.round(
-    (1 - PLAN_PRICING.PRO.halfYearRub / PLAN_PRICING.PRO.yearlyRub) * 100
-  ),
+  yearlyRub: 750,
+  discountPercent: Math.round((1 - 750 / PLAN_PRICING.PRO.yearlyRub) * 100),
   validDays: 7,
   reminderLeadDays: 2,
   minScans: 3,
@@ -84,7 +76,14 @@ export const PRO_INTRO_OFFER = {
   maxPerDay: 5,
   campaignKey: "pro_offer_d14",
   reminderCampaignKey: "pro_offer_reminder",
-  codePrefix: "YEAR990",
+  codePrefix: "YEAR750",
+} as const;
+
+/** Переехавшим с Taplink (импорт в мастере визитки): первый год PRO за 900 ₽, код на тех же условиях. */
+export const PRO_TAPLINK_OFFER = {
+  yearlyRub: 900,
+  campaignKey: "taplink_import",
+  codePrefix: "TAPLINK900",
 } as const;
 
 /** Старая помесячная схема «Сети» (600 ₽/мес + 150 ₽ за точку сверх 2): только для уже оформленных месячных подписок. */
@@ -203,7 +202,7 @@ export function calcSubscriptionAmount(
   establishmentCount: number
 ): number {
   if (plan === "PRO") {
-    return billing === "halfyear" ? PLAN_PRICING.PRO.halfYearRub : PLAN_PRICING.PRO.yearlyRub;
+    return billing === "halfyear" ? PRO_LEGACY_HALFYEAR_RUB : PLAN_PRICING.PRO.yearlyRub;
   }
   if (billing === "yearly") return PLAN_PRICING.NETWORK.yearlyRub;
   return calcLegacyNetworkMonthlyPrice(Math.max(establishmentCount, 2));
@@ -253,7 +252,7 @@ export function estimateSubscriptionMonthlyRevenue(
 ): number {
   if (plan === "PRO") {
     return billing === "halfyear"
-      ? Math.round(PLAN_PRICING.PRO.halfYearRub / 6)
+      ? Math.round(PRO_LEGACY_HALFYEAR_RUB / 6)
       : PLAN_PRICING.PRO.monthlyRub;
   }
   if (plan === "NETWORK") return PLAN_PRICING.NETWORK.monthlyRub;

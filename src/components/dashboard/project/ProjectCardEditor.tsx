@@ -13,6 +13,7 @@ import BusinessCardView from "@/components/scan/BusinessCardView";
 import CardShortAddress from "@/components/dashboard/project/CardShortAddress";
 import MetrikaCounterSettings from "@/components/dashboard/project/MetrikaCounterSettings";
 import SiteTemplatePicker from "@/components/dashboard/project/SiteTemplatePicker";
+import TaplinkImportPanel, { type TaplinkImportResult } from "@/components/dashboard/TaplinkImportPanel";
 import type { SiteTemplateId } from "@/lib/site-templates";
 import { scanUrlForCode } from "@/lib/utils";
 import { projectQrNewPath, projectQrPath } from "@/lib/project-routes";
@@ -55,6 +56,43 @@ export default function ProjectCardEditor({
   };
   const router = useRouter();
   const [preview, setPreview] = useState<BusinessCardFormData | null>(initialCard);
+  // Импорт с Taplink: заливаем черновик поверх текущей формы, сохраняет человек сам.
+  const [importedCard, setImportedCard] = useState<BusinessCardFormData | null>(null);
+  const [importNonce, setImportNonce] = useState(0);
+  const applyTaplinkImport = ({ card }: TaplinkImportResult) => {
+    const base: BusinessCardFormData = preview ?? initialCard ?? {
+      fullName: "",
+      title: null,
+      company: null,
+      phone: null,
+      email: null,
+      website: null,
+      address: null,
+      about: null,
+      avatarUrl: null,
+      socialLinks: [],
+      accentColor: brandColor,
+    };
+    const pick = <T,>(value: T | null | undefined, fallback: T): T =>
+      value === null || value === undefined || value === "" ? fallback : value;
+    setImportedCard({
+      ...base,
+      fullName: pick(card.fullName, base.fullName),
+      title: pick(card.title, base.title),
+      about: pick(card.about, base.about),
+      phone: pick(card.phone, base.phone),
+      email: pick(card.email, base.email),
+      address: pick(card.address, base.address),
+      workHours: pick(card.workHours, base.workHours ?? null),
+      whatsapp: pick(card.whatsapp, base.whatsapp ?? null),
+      telegram: pick(card.telegram, base.telegram ?? null),
+      maxUrl: pick(card.maxUrl, base.maxUrl ?? null),
+      avatarUrl: pick(card.avatarUrl, base.avatarUrl),
+      services: card.services.length ? card.services : base.services,
+      socialLinks: card.socialLinks.length ? card.socialLinks : base.socialLinks,
+    });
+    setImportNonce((n) => n + 1);
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -210,8 +248,10 @@ export default function ProjectCardEditor({
               {error || "Визитка сохранена"}
             </div>
           )}
+          <TaplinkImportPanel from="editor" compact onImported={applyTaplinkImport} />
           <BusinessCardConstructor
-            initialData={initialCard}
+            initialData={importedCard ?? initialCard}
+            syncKey={importNonce ? `taplink-${importNonce}` : undefined}
             onSave={handleSave}
             onChange={setPreview}
             saving={saving}

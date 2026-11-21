@@ -96,13 +96,12 @@ export async function POST(request: Request) {
   const body = await request.json();
   const { action, plan: targetPlan, billing: billingRaw, recurringConsent } = body;
   const requestedPlan = body.plan as string | undefined;
-  // PRO — на год (по умолчанию) или на полгода; «Сеть» — только на год.
+  // PRO и «Сеть» — только на год. Полгода PRO (2026-11-06…2026-11-21) больше не продаём:
+  // `billing: "halfyear"` из старой открытой вкладки оформляется как год.
   const billing: BillingPeriod =
-    requestedPlan === "PRO" && billingRaw === "halfyear"
-      ? "halfyear"
-      : billingRaw === "yearly" || requestedPlan === "PRO" || requestedPlan === "NETWORK"
-        ? "yearly"
-        : "monthly";
+    billingRaw === "yearly" || billingRaw === "halfyear" || requestedPlan === "PRO" || requestedPlan === "NETWORK"
+      ? "yearly"
+      : "monthly";
 
   if (action === "subscribe") {
     const plan = targetPlan as "PRO" | "NETWORK";

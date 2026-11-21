@@ -58,7 +58,11 @@ import {
   projectPagePath,
   projectQrPath,
 } from "@/lib/project-routes";
-import { MASTER_PROFESSION_SUGGESTIONS, telegramInputError } from "@/lib/business-card";
+import { MASTER_PROFESSION_SUGGESTIONS, phoneDigits, telegramInputError } from "@/lib/business-card";
+import TaplinkImportPanel, {
+  type TaplinkImportedCard,
+  type TaplinkImportResult,
+} from "@/components/dashboard/TaplinkImportPanel";
 import { TEMPLATE_ROUTES } from "@/lib/template-routes";
 import {
   Store,
@@ -506,6 +510,27 @@ export default function SetupStartWizard({
     serviceArea: "",
   });
   const [cardLinkShared, setCardLinkShared] = useState(false);
+  // Импорт с Taplink: имя, телефон и мессенджеры — в поля мастера, остальное уходит в quick-start.
+  const taplinkParam = searchParams.get("taplink")?.trim() ?? "";
+  const [taplinkCard, setTaplinkCard] = useState<TaplinkImportedCard | null>(null);
+  const applyTaplinkImport = ({ card }: TaplinkImportResult) => {
+    setTaplinkCard(card);
+    setForm((prev) => ({
+      ...prev,
+      name: card.fullName || prev.name,
+      phone: card.phone || prev.phone,
+    }));
+    setCardForm((prev) => ({
+      ...prev,
+      profession: card.title || prev.profession,
+      telegram: card.telegram || prev.telegram,
+      maxUrl: card.maxUrl || prev.maxUrl,
+      serviceArea: prev.serviceArea || card.address || "",
+      whatsappSame: card.whatsapp
+        ? phoneDigits(card.whatsapp) === phoneDigits(card.phone || form.phone)
+        : prev.whatsappSame,
+    }));
+  };
   const cardOwnerPrefilled = useRef(false);
   useEffect(() => {
     if (intent !== "card" || cardOwnerPrefilled.current) return;
@@ -531,6 +556,8 @@ export default function SetupStartWizard({
     intent: SetupIntent;
     /** QR привязан к уже существующему меню проекта — демо-блюд нет. */
     menuReused?: boolean;
+    /** Переезд с Taplink: персональная цена PRO на год (код уже привязан к аккаунту). */
+    taplinkOffer?: { amountRub: number; listAmountRub: number; expiresAt: string };
   } | null>(null);
 
   const intentViewedSent = useRef(false);
@@ -730,6 +757,18 @@ export default function SetupStartWizard({
         payload.maxUrl = cardForm.maxUrl;
         payload.serviceArea = cardForm.serviceArea;
         if (cardForm.whatsappSame) payload.whatsapp = form.phone;
+        else if (taplinkCard?.whatsapp) payload.whatsapp = taplinkCard.whatsapp;
+        if (taplinkCard) {
+          payload.importedCard = JSON.stringify({
+            about: taplinkCard.about,
+            avatarUrl: taplinkCard.avatarUrl,
+            email: taplinkCard.email,
+            address: taplinkCard.address,
+            workHours: taplinkCard.workHours,
+            services: taplinkCard.services,
+            socialLinks: taplinkCard.socialLinks,
+          });
+        }
       }
       if (usingExistingOrg && selectedEstablishmentId) {
         payload.establishmentId = selectedEstablishmentId;
@@ -1023,6 +1062,28 @@ export default function SetupStartWizard({
               Клиент сканирует QR или открывает ссылку — и сразу звонит, пишет в мессенджер или сохраняет ваш номер.
             </p>
           </div>
+
+          {result.taplinkOffer && (
+            <div
+              data-upsell="taplink-offer"
+              className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950 leading-relaxed"
+            >
+              <p className="font-semibold">
+                Для переехавших с Taplink: PRO на год за {formatRub(result.taplinkOffer.amountRub)} вместо{" "}
+                {formatRub(result.taplinkOffer.listAmountRub)}
+              </p>
+              <p className="mt-1 text-indigo-900/80">
+                Свой адрес вида имя.qrstars.ru, сайт для компьютера, без плашки QrStars. Цена держится до{" "}
+                {new Date(result.taplinkOffer.expiresAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}.
+              </p>
+              <Link
+                href="/dashboard/subscription"
+                className="mt-2 inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+              >
+                Подключить PRO
+              </Link>
+            </div>
+          )}
 
           <Card className="p-5 space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -1440,11 +1501,7 @@ export default function SetupStartWizard({
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-left">
                   <p className="text-sm text-indigo-900">
                     Вы выбрали тариф {requestedPlan === "NETWORK" ? "«Сеть»" : "PRO"} на сайте —{" "}
-                    {formatRub(PLAN_PRICING[requestedPlan].yearlyRub)} в год
-                    {requestedPlan === "PRO"
-                      ? ` или ${formatRub(PLAN_PRICING.PRO.halfYearRub)} за полгода`
-                      : ""}
-                    .
+                    {formatRub(PLAN_PRICING[requestedPlan].yearlyRub)} в год.
                   </p>
                   <Button
                     size="lg"
@@ -1988,6 +2045,12 @@ export default function SetupStartWizard({
 
             {isCard && (
               <>
+                <TaplinkImportPanel
+                  from="wizard"
+                  compact
+                  initialUrl={taplinkParam}
+                  onImported={applyTaplinkImport}
+                />
                 <Input
                   label="Имя *"
                   className="max-sm:text-base"

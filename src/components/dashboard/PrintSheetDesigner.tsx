@@ -652,7 +652,7 @@ export default function PrintSheetDesigner(props: PrintSheetDesignerProps) {
                     <p className="text-xs text-gray-600">
                       Внизу таблички — мелкая подпись QrStars. Без неё — на{" "}
                       <Link href="/dashboard/subscription" className="font-semibold text-indigo-700 hover:underline">
-                        PRO от {formatRub(PLAN_PRICING.PRO.halfYearRub)}
+                        PRO за {formatRub(PLAN_PRICING.PRO.yearlyRub)} в год
                       </Link>
                       .
                     </p>

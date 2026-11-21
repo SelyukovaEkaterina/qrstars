@@ -22,7 +22,7 @@ const {
 } = Astro.props;
 
 const proUrl = withPlan(generatorRegisterUrl(`${content}-animation`, Astro.url.searchParams), 'pro');
-const proFrom = `${PLAN_PRICING.PRO.halfYearRub.toLocaleString('ru-RU')} ₽`;
+const proFrom = `${PLAN_PRICING.PRO.yearlyRub.toLocaleString('ru-RU')} ₽`;
 ---
 
 <section class="py-12 lg:py-16 bg-slate-950 text-white" id="animated-qr" data-anim-promo>
@@ -55,7 +55,7 @@ const proFrom = `${PLAN_PRICING.PRO.halfYearRub.toLocaleString('ru-RU')} ₽`;
         Примерить на своём оформлении →
       </a>
     </div>
-    <p class="mt-3 text-xs text-slate-400">GIF со своей ссылкой — в кабинете на тарифе PRO, {proFrom} за полгода. Ссылку внутри кода можно менять, не перевыпуская GIF. Для печати — обычный PNG или SVG.</p>
+    <p class="mt-3 text-xs text-slate-400">GIF со своей ссылкой — в кабинете на тарифе PRO, {proFrom} в год. Ссылку внутри кода можно менять, не перевыпуская GIF. Для печати — обычный PNG или SVG.</p>
   </div>
 </section>
 

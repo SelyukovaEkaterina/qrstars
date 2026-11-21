@@ -1461,7 +1461,7 @@ export default function QRCodeSettingsPage() {
                           href="/dashboard/subscription"
                           className="sm:col-span-2 inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-3 text-base font-semibold text-white hover:bg-indigo-700"
                         >
-                          Купить PRO от {formatRub(PLAN_PRICING.PRO.halfYearRub)} →
+                          Купить PRO за {formatRub(PLAN_PRICING.PRO.yearlyRub)} в год →
                         </Link>
                       </div>
                     )}

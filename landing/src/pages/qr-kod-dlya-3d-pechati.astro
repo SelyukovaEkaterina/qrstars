@@ -6,7 +6,7 @@ import { generatorRegisterUrl, withPlan } from '../lib/utm';
 
 const PRO_URL = withPlan(generatorRegisterUrl('qr-3d-print-after-download', Astro.url.searchParams), 'pro');
 const PRO_URL_BOTTOM = withPlan(generatorRegisterUrl('qr-3d-print-bottom', Astro.url.searchParams), 'pro');
-const PRO_FROM = `${PLAN_PRICING.PRO.halfYearRub.toLocaleString('ru-RU')} ₽`;
+const PRO_FROM = `${PLAN_PRICING.PRO.yearlyRub.toLocaleString('ru-RU')} ₽`;
 
 const ideas = [
   { icon: 'fa-mug-hot', title: 'Табличка на стол или стойку', text: 'Отзывы, меню или Wi‑Fi в кафе и салоне. Пластик не мнётся и не выгорает, как бумажный стикер.' },

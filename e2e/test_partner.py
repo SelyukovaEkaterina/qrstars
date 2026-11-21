@@ -180,7 +180,7 @@ def test_paid_referrer_gets_period_extended(referrer, base_url):
     before = _period_end(_subscription(ref_s, base_url))
 
     friend, _ = _register(base_url, "friend", ref=code)
-    _pay(friend, base_url, "PRO", "halfyear")
+    _pay(friend, base_url, "PRO", "yearly")
 
     ref_sub = _subscription(ref_s, base_url)
     assert ref_sub["subscription"]["giftReason"] is None
