@@ -1,5 +1,8 @@
 /**
  * Ссылка на карточку организации в 2GIS: `2gis.ru/{город}/firm/{id}` или короткая `go.2gis.com/…`.
+ * «Поделиться» в 2GIS сейчас даёт `2gis.ru/{город}/geo/{id}?inv_by=…` — для организации 2GIS сам
+ * отвечает редиректом на `/firm/{id}`, для здания остаётся на `/geo/`. По id здание от организации
+ * в общем случае не отличить, поэтому из `/geo/` берём только проверенные префиксы (`GEO_FIRM_ID_RE`).
  * Без зависимостей — используется и в мастере (клиент), и в API.
  */
 
@@ -18,6 +21,12 @@ export const TWO_GIS_URL_OTHER_SITE_ERROR =
   "Это ссылка не на 2GIS. Нужна ссылка на карточку организации: https://2gis.ru/…/firm/… или https://go.2gis.com/…";
 
 const TWO_GIS_HOST_RE = /(^|\.)2gis\.(ru|com|kz|kg|uz)$/i;
+/**
+ * Id из `/geo/{id}`, которые точно организации (проверено 2026-11-22 редиректом 2gis.ru на `/firm/`):
+ * `70000001…` — филиал, `2111…` — организация (как в account.2gis.com/orgs/{id}).
+ * Здания (`70030076…`, `4504235…`) остаются на `/geo/` и сюда не попадают.
+ */
+const GEO_FIRM_ID_RE = /^(70000001|2111)\d{9,}$/;
 const YANDEX_MAPS_HOST_RE = /(^|\.)yandex\.(ru|com|by|kz|uz)$/i;
 
 /**
@@ -63,10 +72,27 @@ export function normalizeTwoGisUrl(raw: string | null | undefined): string | nul
   }
 
   const segments = url.pathname.split("/").filter(Boolean);
-  const firmIndex = segments.findIndex((s) => s.toLowerCase() === "firm");
-  const firmId = firmIndex >= 0 ? segments[firmIndex + 1] : undefined;
+  const lower = segments.map((s) => s.toLowerCase());
+
+  // Личный кабинет 2GIS: account.2gis.com/orgs/{org}/branches/{id} — id филиала = id карточки.
+  if (host.startsWith("account.")) {
+    const branchIndex = lower.indexOf("branches");
+    const branchId = branchIndex >= 0 ? segments[branchIndex + 1] : undefined;
+    return branchId && /^\d+$/.test(branchId) ? `https://2gis.ru/firm/${branchId}` : null;
+  }
+
+  // `firm/{id}` — карточка; `reviews/{id}` — страница отзывов карточки (отзывы есть только у организаций);
+  // `geo/{id}` — то, что копирует «Поделиться», если id — организация.
+  let index = lower.indexOf("firm");
+  if (index < 0) index = lower.indexOf("reviews");
+  let firmId = index >= 0 ? segments[index + 1] : undefined;
+  if (!firmId) {
+    index = lower.indexOf("geo");
+    const geoId = index >= 0 ? segments[index + 1] : undefined;
+    firmId = geoId && GEO_FIRM_ID_RE.test(geoId) ? geoId : undefined;
+  }
   if (!firmId || !/^\d+$/.test(firmId)) return null;
-  const city = firmIndex > 0 && /^[a-z_-]+$/i.test(segments[0]) ? `/${segments[0]}` : "";
+  const city = index > 0 && /^[a-z_-]+$/i.test(segments[0]) ? `/${segments[0]}` : "";
   return `https://${host}${city}/firm/${firmId}`;
 }
 
