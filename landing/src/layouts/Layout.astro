@@ -255,6 +255,10 @@ const websiteSchema = {
     </style>
   </head>
   <body class="font-sans text-slate-800 bg-slate-50 antialiased flex flex-col min-h-screen">
+    <!-- Пиксель Метрики без JS: в <head> <div>/<img> внутри <noscript> запрещены и закрывают head раньше времени -->
+    <noscript>
+      <div><img src="https://mc.yandex.ru/watch/109307713" style="position:absolute; left:-9999px;" alt="" /></div>
+    </noscript>
     <Nav registerUrl={navRegisterUrl} />
     <main class="flex-grow">
       <slot />

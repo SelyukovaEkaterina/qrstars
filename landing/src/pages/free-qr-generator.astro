@@ -382,8 +382,8 @@ const QR_TABS = [
                                 <details class="qr-acc" data-acc="art" open>
                                     <summary><i class="fa-solid fa-wand-magic-sparkles text-primary"></i>Арт-стили<span class="qr-acc-value">33 стиля</span><i class="fa-solid fa-chevron-down qr-acc-chevron"></i></summary>
                                     <div class="qr-acc-body">
-                                        <div class="art-row art-row--cats mb-2" id="art-categories" aria-label="Для кого"></div>
-                                        <div class="art-row art-row--presets" id="art-presets" aria-label="Арт-стили"></div>
+                                        <div class="art-row art-row--cats mb-2" id="art-categories" role="group" aria-label="Для кого"></div>
+                                        <div class="art-row art-row--presets" id="art-presets" role="group" aria-label="Арт-стили"></div>
                                         <button type="button" id="btn-art-more" class="hidden mt-2 text-sm font-semibold text-primary hover:underline">Показать все стили</button>
                                         <p class="mt-2 text-xs text-slate-500">Стиль меняет форму и цвет, данные кода остаются. Всё можно донастроить ниже.</p>
                                     </div>
@@ -392,7 +392,7 @@ const QR_TABS = [
                                 <details class="qr-acc" data-acc="color" open>
                                     <summary><i class="fa-solid fa-palette text-primary"></i>Цвет<i class="fa-solid fa-chevron-down qr-acc-chevron"></i></summary>
                                     <div class="qr-acc-body space-y-5">
-                                        <div class="grid grid-cols-5 sm:grid-cols-10 gap-2" id="preset-picker" aria-label="Цветовые пресеты"></div>
+                                        <div class="grid grid-cols-5 sm:grid-cols-10 gap-2" id="preset-picker" role="group" aria-label="Цветовые пресеты"></div>
 
                                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                             <div>
@@ -599,7 +599,7 @@ const QR_TABS = [
                                             <button type="button" data-code-shape="pattern" class="code-shape-btn h-10 rounded-lg text-sm font-semibold">Узор вокруг</button>
                                         </div>
                                         <div id="sil-controls" class="hidden space-y-3">
-                                            <div class="sil-grid" id="sil-grid" aria-label="Фигура">
+                                            <div class="sil-grid" id="sil-grid" role="group" aria-label="Фигура">
                                                 <label data-sil="custom" class="sil-btn sil-upload" title="Своя фигура">
                                                     <i class="fa-solid fa-upload"></i>
                                                     <span id="sil-label" class="sil-name">Своя</span>
@@ -683,11 +683,11 @@ const QR_TABS = [
                 <button type="button" data-mock="window" class="mock-tab">Наклейка на витрину</button>
             </div>
             <div id="mock-stage" class="mock-stage" data-mock="plain">
-                <div class="mock mock-plain"><img class="mock-qr" alt="QR-код" /></div>
+                <div class="mock mock-plain"><img class="mock-qr" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="QR-код" /></div>
                 <div class="mock mock-tent">
                     <div class="tent-card">
                         <div class="tent-title" data-mock-title>Наведите камеру</div>
-                        <img class="mock-qr" alt="" />
+                        <img class="mock-qr" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" />
                         <div class="tent-caption">QR-код · без приложений</div>
                     </div>
                     <div class="tent-table"></div>
@@ -699,12 +699,12 @@ const QR_TABS = [
                             <span>Стилист · салон «Лето»</span>
                             <span class="biz-muted">+7 900 000-00-00</span>
                         </div>
-                        <img class="mock-qr" alt="" />
+                        <img class="mock-qr" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" />
                     </div>
                 </div>
                 <div class="mock mock-window">
                     <div class="window-sticker">
-                        <img class="mock-qr" alt="" />
+                        <img class="mock-qr" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" />
                         <span data-mock-title>Наведите камеру</span>
                     </div>
                 </div>

@@ -194,10 +194,12 @@ const qrByPath = Object.fromEntries(
         <div class="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-8 lg:gap-12 items-start">
           <!-- Левая колонка: сценарии и QR -->
           <div class="flex flex-col gap-4 min-w-0">
-            <div class="flex overflow-x-auto lg:grid lg:grid-cols-2 gap-2 pb-2 lg:pb-0 scrollbar-hide snap-x snap-mandatory">
+            <div role="tablist" aria-label="Сценарии" class="flex overflow-x-auto lg:grid lg:grid-cols-2 gap-2 pb-2 lg:pb-0 scrollbar-hide snap-x snap-mandatory">
               {v.scenarios.map((scenario, sIdx) => (
                 <button
                   type="button"
+                  role="tab"
+                  aria-controls={`demo-panel-${v.id}-${sIdx}`}
                   data-scenario-tab={`${v.id}-${sIdx}`}
                   data-vertical={v.id}
                   data-accent-ring={v.accentRing}
@@ -211,8 +213,8 @@ const qrByPath = Object.fromEntries(
                       : 'bg-transparent border-slate-200 hover:bg-white hover:border-slate-300'
                   ]}
                 >
-                  <div class="font-bold text-slate-900 text-sm sm:text-base mb-1">{scenario.name}</div>
-                  <div class="text-xs text-slate-500 line-clamp-1">{scenario.badge}</div>
+                  <span class="block font-bold text-slate-900 text-sm sm:text-base mb-1">{scenario.name}</span>
+                  <span class="block text-xs text-slate-500 line-clamp-1">{scenario.badge}</span>
                 </button>
               ))}
             </div>
@@ -222,6 +224,8 @@ const qrByPath = Object.fromEntries(
                 const { url, qr } = qrByPath[scenario.path];
                 return (
                   <div
+                    role="tabpanel"
+                    id={`demo-panel-${v.id}-${sIdx}`}
                     data-scenario-content={`${v.id}-${sIdx}`}
                     class:list={[
                       'scenario-content flex-col md:flex-row gap-8 lg:gap-12 items-center',

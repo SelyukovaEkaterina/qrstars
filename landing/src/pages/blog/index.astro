@@ -30,7 +30,7 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
                             {post.data.tags && post.data.tags.length > 0 && (
                                 <div class="text-xs font-bold text-primary mb-2 uppercase tracking-wide">{post.data.tags[0]}</div>
                             )}
-                            <h3 class="font-bold text-xl mb-3"><a href={`/blog/${post.slug}.html`} class="hover:text-primary transition">{post.data.title}</a></h3>
+                            <h2 class="font-bold text-xl mb-3"><a href={`/blog/${post.slug}.html`} class="hover:text-primary transition">{post.data.title}</a></h2>
                             <p class="text-slate-600 text-sm mb-4 flex-grow">{post.data.description}</p>
                             <div class="text-xs text-slate-400 border-t border-slate-100 pt-4 mt-auto">
                                 {post.data.pubDate.toLocaleDateString('ru-RU', {
