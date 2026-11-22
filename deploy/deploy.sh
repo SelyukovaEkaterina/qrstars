@@ -17,6 +17,7 @@ rsync -az --delete \
   --exclude /landing \
   --exclude /mobile \
   --exclude .env \
+  --exclude '/data/*.mmdb' \
   --exclude e2e/__pycache__ \
   --exclude deploy/.active_app \
   "$ROOT/" "$HOST:/opt/qrstars/"
