@@ -1,6 +1,6 @@
 import { parseEstablishmentIndustry } from "@/lib/establishment-industry";
 import { normalizeYandexMapsUrl, yandexMapsUrlError } from "@/lib/yandex-maps-url";
-import { normalizeTwoGisUrl, twoGisUrlError } from "@/lib/two-gis-url";
+import { checkTwoGisInput } from "@/lib/two-gis-url";
 import { parseHttpUrl } from "@/lib/utils";
 
 export interface ProjectInput {
@@ -65,9 +65,10 @@ export function parseProjectInput(
   const twoGis = optionalString(body.twoGisUrl, 2000);
   if (twoGis === false) return { ok: false, message: "twoGisUrl — строка" };
   if (twoGis) {
-    const problem = twoGisUrlError(twoGis);
-    if (problem) return { ok: false, message: problem };
-    data.twoGisUrl = normalizeTwoGisUrl(twoGis);
+    // Как в настройках проекта: карточка нормализуется, другая http(s)-ссылка сохраняется как есть.
+    const check = checkTwoGisInput(twoGis);
+    if (!check.ok) return { ok: false, message: check.error };
+    data.twoGisUrl = check.url;
   } else if (twoGis === null) data.twoGisUrl = null;
 
   const avito = optionalString(body.avitoUrl, 2000);

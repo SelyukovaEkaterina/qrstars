@@ -46,7 +46,7 @@ import {
   sanitizeSocialLinksInput,
 } from "@/lib/business-card";
 import { ensureDefaultEmailContact } from "@/lib/owner-messenger-notify";
-import { extractPastedUrl, normalizeTwoGisUrl, twoGisUrlError } from "@/lib/two-gis-url";
+import { checkTwoGisInput, extractPastedUrl } from "@/lib/two-gis-url";
 
 function resolveYandexMapsUrl(raw: string | undefined): {
   normalized: string | null;
@@ -172,7 +172,12 @@ export async function POST(request: Request) {
   const trimmedYandex = yandexResolved.normalized;
   // Для отзывов на FREE достаточно одной площадки: Яндекс.Карты или 2GIS.
   const rawTwoGis = twoGisUrl?.trim() || "";
-  const normalizedTwoGis = rawTwoGis ? normalizeTwoGisUrl(rawTwoGis) : null;
+  // Мягкая проверка: не-карточку 2GIS и чужой сайт сохраняем, только если владелец
+  // подтвердил предупреждение в мастере («Всё равно сохранить» → twoGisUrlConfirmed).
+  const twoGisCheck = rawTwoGis ? checkTwoGisInput(rawTwoGis) : null;
+  const twoGisConfirmed = body?.twoGisUrlConfirmed === true;
+  const normalizedTwoGis =
+    twoGisCheck?.ok && (!twoGisCheck.warning || twoGisConfirmed) ? twoGisCheck.url : null;
   // Как в карточке QR: «example.com» без схемы дополняем до https://
   // Вставили текст со ссылкой («Наш сайт: example.com/promo») — берём саму ссылку.
   const rawRedirect = typeof redirectUrl === "string" ? extractPastedUrl(redirectUrl) : "";
@@ -285,8 +290,14 @@ export async function POST(request: Request) {
     );
   }
 
-  if (rawTwoGis && !normalizedTwoGis && intent !== "landing") {
-    return NextResponse.json({ error: twoGisUrlError(rawTwoGis) }, { status: 400 });
+  if (twoGisCheck && !normalizedTwoGis && intent !== "landing") {
+    if (twoGisCheck.ok && twoGisCheck.warning) {
+      return NextResponse.json(
+        { error: twoGisCheck.warning, twoGisWarning: twoGisCheck.reason, twoGisUrl: twoGisCheck.url },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({ error: twoGisCheck.ok ? null : twoGisCheck.error }, { status: 400 });
   }
 
   if (intent === "reviews" && !establishmentId) {

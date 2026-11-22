@@ -463,7 +463,7 @@ export function buildOpenApiSpec() {
             address: { type: ["string", "null"], maxLength: 300 },
             phone: { type: ["string", "null"], maxLength: 40 },
             yandexMapsUrl: { type: ["string", "null"], description: "Карточка организации на Яндекс Картах" },
-            twoGisUrl: { type: ["string", "null"], description: "Карточка фирмы в 2GIS" },
+            twoGisUrl: { type: ["string", "null"], description: "Карточка фирмы в 2GIS (приводится к /firm/{id}); другая http(s)-ссылка сохраняется как есть" },
             avitoUrl: { type: ["string", "null"] },
           },
         },

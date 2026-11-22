@@ -13,6 +13,8 @@ export const SETUP_USER_EVENTS = [
   "setup.form_failed",
   /** Клик по бесплатной альтернативе: props.from (landing_paywall | reviews_no_card), props.to. */
   "setup.alternative_clicked",
+  /** Ссылка 2GIS не на карточку или на другой сайт: props.reason (two_gis_not_card | other_site), accepted, input. */
+  "setup.link_warning",
 ] as const;
 
 export type SetupUserEvent = (typeof SETUP_USER_EVENTS)[number];

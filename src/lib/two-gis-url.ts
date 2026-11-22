@@ -6,6 +6,8 @@
  * Без зависимостей — используется и в мастере (клиент), и в API.
  */
 
+import { toSafeHttpUrl } from "./platform-url-input";
+
 export const TWO_GIS_URL_REQUIRED_ERROR =
   "Укажите ссылку на карточку в 2GIS — по ней гости с оценкой 4–5★ перейдут оставить отзыв";
 
@@ -94,6 +96,40 @@ export function normalizeTwoGisUrl(raw: string | null | undefined): string | nul
   if (!firmId || !/^\d+$/.test(firmId)) return null;
   const city = index > 0 && /^[a-z_-]+$/i.test(segments[0]) ? `/${segments[0]}` : "";
   return `https://${host}${city}/firm/${firmId}`;
+}
+
+/** Ссылка на 2GIS, но не на карточку (поиск, здание, неизвестный формат) — пускаем с предупреждением. */
+export const TWO_GIS_URL_NOT_CARD_WARNING =
+  "Похоже, это ссылка не на карточку организации, а на поиск или здание. Гости с оценкой 4–5★ попадут на эту страницу, а не в форму отзыва. Проверьте: откройте ссылку и убедитесь, что видна ваша организация.";
+
+export function twoGisOtherSiteWarning(host: string): string {
+  return `Это ссылка не на 2GIS, а на ${host}. Гости с оценкой 4–5★ попадут туда. Если так и задумано — сохраните.`;
+}
+
+export type TwoGisInputCheck =
+  | { ok: true; url: string; warning?: undefined; reason?: undefined }
+  | { ok: true; url: string; warning: string; reason: "two_gis_not_card" | "other_site" }
+  | { ok: false; error: string };
+
+/**
+ * Мягкая проверка поля 2GIS (с 2026-11-23). Жёстко отклоняем только то, что ссылкой не является
+ * (название, телефон) или не http(s) — это защита от `javascript:`. Любую другую ссылку пускаем:
+ * карточка нормализуется до `/firm/{id}`, остальное сохраняется как есть с предупреждением —
+ * 2GIS меняет формат ссылок, и строгая проверка отсекала правильные (см. `/geo/{id}`).
+ * Ссылку Яндекс.Карт мастер перехватывает раньше (`isYandexMapsLink`) и переключает площадку.
+ */
+export function checkTwoGisInput(raw: string | null | undefined): TwoGisInputCheck {
+  if (!raw?.trim()) return { ok: false, error: TWO_GIS_URL_REQUIRED_ERROR };
+  const card = normalizeTwoGisUrl(raw);
+  if (card) return { ok: true, url: card };
+  const url = parseUrl(raw);
+  const safe = url ? toSafeHttpUrl(url.href) : null;
+  if (!url || !safe) return { ok: false, error: TWO_GIS_URL_NOT_A_LINK_ERROR };
+  if (TWO_GIS_HOST_RE.test(url.hostname)) {
+    return { ok: true, url: safe, warning: TWO_GIS_URL_NOT_CARD_WARNING, reason: "two_gis_not_card" };
+  }
+  const host = url.hostname.replace(/^www\./i, "");
+  return { ok: true, url: safe, warning: twoGisOtherSiteWarning(host), reason: "other_site" };
 }
 
 export function twoGisUrlError(raw: string | null | undefined): string | null {

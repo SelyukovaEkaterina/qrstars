@@ -5,6 +5,8 @@ import {
   TWO_GIS_URL_NOT_A_LINK_ERROR,
   TWO_GIS_URL_OTHER_SITE_ERROR,
   TWO_GIS_URL_REQUIRED_ERROR,
+  TWO_GIS_URL_NOT_CARD_WARNING,
+  checkTwoGisInput,
   extractPastedUrl,
   isYandexMapsLink,
   normalizeTwoGisUrl,
@@ -111,6 +113,44 @@ describe("normalizeTwoGisUrl", () => {
     assert.equal(utmPointsToTwoGis("reviews_landing", "2gis"), true);
     assert.equal(utmPointsToTwoGis("reviews_landing", "blog-qr-kod-dlya-otzyvov-2gis"), true);
     assert.equal(utmPointsToTwoGis("reviews_landing", "hero", null), false);
+  });
+});
+
+describe("checkTwoGisInput (soft)", () => {
+  it("normalizes a card without warning", () => {
+    assert.deepEqual(checkTwoGisInput("https://2gis.ru/kirov/geo/70000001119100767?inv_by=a"), {
+      ok: true,
+      url: "https://2gis.ru/kirov/firm/70000001119100767",
+    });
+  });
+
+  it("lets a 2GIS link that is not a card through with a warning", () => {
+    const r = checkTwoGisInput("https://2gis.ru/moscow/geo/70030076129396767");
+    assert.equal(r.ok, true);
+    assert.ok(r.ok && r.warning);
+    if (r.ok && r.warning) {
+      assert.equal(r.reason, "two_gis_not_card");
+      assert.equal(r.warning, TWO_GIS_URL_NOT_CARD_WARNING);
+      assert.equal(r.url, "https://2gis.ru/moscow/geo/70030076129396767");
+    }
+  });
+
+  it("lets another site through with a warning naming it", () => {
+    const r = checkTwoGisInput("Мы в Google: www.google.com/maps/place/Romashka");
+    assert.ok(r.ok && r.warning);
+    if (r.ok && r.warning) {
+      assert.equal(r.reason, "other_site");
+      assert.match(r.warning, /google\.com/);
+      assert.equal(r.url, "https://www.google.com/maps/place/Romashka");
+    }
+  });
+
+  it("still rejects non-links and non-http schemes", () => {
+    assert.deepEqual(checkTwoGisInput(""), { ok: false, error: TWO_GIS_URL_REQUIRED_ERROR });
+    assert.deepEqual(checkTwoGisInput("Кафе Ромашка"), { ok: false, error: TWO_GIS_URL_NOT_A_LINK_ERROR });
+    assert.deepEqual(checkTwoGisInput("+7 900 123-45-67"), { ok: false, error: TWO_GIS_URL_NOT_A_LINK_ERROR });
+    assert.equal(checkTwoGisInput("javascript:alert(1)").ok, false);
+    assert.equal(checkTwoGisInput("ftp://2gis.ru/firm/1").ok, false);
   });
 });
 

@@ -16,10 +16,9 @@ import {
 import { scanUrlForCode, quotedEstablishmentName } from "@/lib/utils";
 import { trackEvent } from "@/lib/track-event";
 import {
+  checkTwoGisInput,
   extractPastedUrl,
   isYandexMapsLink,
-  normalizeTwoGisUrl,
-  twoGisUrlError,
   utmPointsToTwoGis,
 } from "@/lib/two-gis-url";
 import { parseRequestedPlanParam, type RegistrationUtm } from "@/lib/registration-utm";
@@ -92,6 +91,7 @@ import {
   type LucideIcon,
   Printer,
   ClipboardList,
+  AlertTriangle,
 } from "lucide-react";
 import { FORM_PRESETS } from "@/lib/form-config";
 import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
@@ -482,6 +482,10 @@ export default function SetupStartWizard({
     utmPointsToTwoGis(utmCampaign, utmContent, utmTerm) ? "2gis" : "yandex"
   );
   const [twoGisFieldError, setTwoGisFieldError] = useState("");
+  /** Ссылка не на карточку 2GIS или на другой сайт: показываем предупреждение, владелец может сохранить. */
+  const [twoGisWarning, setTwoGisWarning] = useState("");
+  /** Ввод, для которого владелец нажал «Всё равно сохранить» (ref — чтобы сразу запустить создание). */
+  const twoGisAcceptedRef = useRef<string | null>(null);
   const [yandexConfirmedUrl, setYandexConfirmedUrl] = useState<string | null>(null);
   const [yandexPreviewReady, setYandexPreviewReady] = useState(false);
   const [requisitesOpen, setRequisitesOpen] = useState(false);
@@ -634,23 +638,36 @@ export default function SetupStartWizard({
       intent === "reviews" && (!usingExistingOrg || !existingHasReviewPlatform);
     const yandexRequired = reviewsNeedLink && reviewPlatform === "yandex";
     if (reviewsNeedLink && reviewPlatform === "2gis") {
-      const twoGisError = twoGisUrlError(form.twoGisUrl);
-      if (twoGisError) {
+      if (isYandexMapsLink(form.twoGisUrl)) {
+        // Вставили ссылку Яндекс.Карт в поле 2GIS — переключаем площадку, ссылку переносим.
+        const yandexUrl = extractPastedUrl(form.twoGisUrl);
         setError("");
-        if (isYandexMapsLink(form.twoGisUrl)) {
-          // Вставили ссылку Яндекс.Карт в поле 2GIS — переключаем площадку, ссылку переносим.
-          const yandexUrl = extractPastedUrl(form.twoGisUrl);
-          setReviewPlatform("yandex");
-          setForm({ ...form, twoGisUrl: "", yandexMapsUrl: yandexUrl });
-          setTwoGisFieldError("");
-          setYandexUrlFieldError(
-            "Это ссылка Яндекс.Карт — переключили площадку. Нажмите «Проверить ссылку» и подтвердите организацию."
-          );
-          reportFormFailure(intent, "client", "yandex_link_in_2gis_field", undefined, form.twoGisUrl);
-          return;
-        }
-        setTwoGisFieldError(twoGisError);
-        reportFormFailure(intent, "client", twoGisError, undefined, form.twoGisUrl);
+        setReviewPlatform("yandex");
+        setForm({ ...form, twoGisUrl: "", yandexMapsUrl: yandexUrl });
+        setTwoGisFieldError("");
+        setTwoGisWarning("");
+        setYandexUrlFieldError(
+          "Это ссылка Яндекс.Карт — переключили площадку. Нажмите «Проверить ссылку» и подтвердите организацию."
+        );
+        reportFormFailure(intent, "client", "yandex_link_in_2gis_field", undefined, form.twoGisUrl);
+        return;
+      }
+      const twoGisCheck = checkTwoGisInput(form.twoGisUrl);
+      if (!twoGisCheck.ok) {
+        setError("");
+        setTwoGisFieldError(twoGisCheck.error);
+        reportFormFailure(intent, "client", twoGisCheck.error, undefined, form.twoGisUrl);
+        return;
+      }
+      if (twoGisCheck.warning && twoGisAcceptedRef.current !== form.twoGisUrl) {
+        setError("");
+        setTwoGisWarning(twoGisCheck.warning);
+        trackEvent("setup.link_warning", {
+          intent,
+          reason: twoGisCheck.reason,
+          accepted: false,
+          input: form.twoGisUrl.trim().slice(0, 200),
+        });
         return;
       }
     }
@@ -712,6 +729,7 @@ export default function SetupStartWizard({
     setCardEditorProjectId(null);
     setYandexUrlFieldError("");
     setTwoGisFieldError("");
+    setTwoGisWarning("");
 
     try {
       if (rerun) {
@@ -748,7 +766,7 @@ export default function SetupStartWizard({
         return;
       }
 
-      const payload: Record<string, string> = { ...form, intent };
+      const payload: Record<string, string | boolean> = { ...form, intent };
       if (industry) payload.industry = industry;
       if (intent === "form") payload.formPresetId = formPresetId;
       if (intent === "card") {
@@ -786,8 +804,11 @@ export default function SetupStartWizard({
       if (intent === "reviews" && reviewPlatform === "2gis") {
         // Выбрана 2GIS — Яндекс из прошлого ввода не отправляем, иначе гость уйдёт туда.
         delete payload.yandexMapsUrl;
-        const twoGis = normalizeTwoGisUrl(form.twoGisUrl);
-        if (twoGis) payload.twoGisUrl = twoGis;
+        const twoGis = checkTwoGisInput(form.twoGisUrl);
+        if (twoGis.ok) {
+          payload.twoGisUrl = twoGis.url;
+          if (twoGis.warning) payload.twoGisUrlConfirmed = true;
+        }
       }
 
       const res = await fetch("/api/setup/quick-start", {
@@ -2257,11 +2278,57 @@ export default function SetupStartWizard({
                   value={form.twoGisUrl}
                   onChange={(e) => {
                     setTwoGisFieldError("");
+                    setTwoGisWarning("");
                     setForm({ ...form, twoGisUrl: e.target.value });
                   }}
                   placeholder="https://2gis.ru/moscow/firm/…"
                   error={twoGisFieldError || undefined}
                 />
+                {twoGisWarning && (
+                  <div
+                    role="alert"
+                    className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                  >
+                    <p className="flex items-start gap-2 leading-relaxed">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                      <span>{twoGisWarning}</span>
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2 pl-6">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={loading}
+                        onClick={() => {
+                          const check = checkTwoGisInput(form.twoGisUrl);
+                          twoGisAcceptedRef.current = form.twoGisUrl;
+                          trackEvent("setup.link_warning", {
+                            intent: intent ?? undefined,
+                            reason: check.ok && check.warning ? check.reason : undefined,
+                            accepted: true,
+                            input: form.twoGisUrl.trim().slice(0, 200),
+                          });
+                          void createFromForm();
+                        }}
+                      >
+                        Всё равно сохранить
+                      </Button>
+                      {(() => {
+                        const check = checkTwoGisInput(form.twoGisUrl);
+                        return check.ok ? (
+                          <a
+                            href={check.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1.5 text-sm font-medium text-amber-800 hover:underline"
+                          >
+                            Открыть ссылку <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        ) : null;
+                      })()}
+                    </div>
+                  </div>
+                )}
                 <p className="text-xs text-gray-500 mt-1.5 flex items-start gap-1 leading-relaxed">
                   <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-indigo-500" />
                   Откройте свою организацию в 2GIS, нажмите «Поделиться» и скопируйте ссылку. Гости с

@@ -541,15 +541,65 @@ def test_quick_start_reviews_yandex_still_wins_on_free(base_url):
     assert scan.json()["reviewRouting"]["5"]["action"] == "YANDEX"
 
 
-def test_quick_start_reviews_rejects_2gis_search_url(base_url):
+def test_quick_start_reviews_warns_on_non_card_2gis_url(base_url):
     session = _new_session(base_url, "qs-2gis-bad")
-    for bad in ["https://2gis.ru/moscow/search/кафе", "https://2gis.ru/", "https://example.com/firm/1"]:
+    cases = [
+        ("https://2gis.ru/moscow/search/кафе", "two_gis_not_card"),
+        ("https://2gis.ru/", "two_gis_not_card"),
+        ("https://example.com/firm/1", "other_site"),
+    ]
+    for bad, reason in cases:
         r = session.post(
             f"{base_url}/api/setup/quick-start",
             json={"intent": "reviews", "name": "Bad 2GIS", "twoGisUrl": bad},
         )
         assert r.status_code == 400, (bad, r.text)
-        assert "2GIS" in r.json()["error"]
+        assert r.json()["twoGisWarning"] == reason, (bad, r.text)
+    assert session.get(f"{base_url}/api/establishments").json()["establishments"] == []
+
+
+def test_quick_start_reviews_saves_confirmed_non_card_url(base_url):
+    session = _new_session(base_url, "qs-2gis-confirmed")
+    r = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={
+            "intent": "reviews",
+            "name": "Google Maps",
+            "twoGisUrl": "https://www.google.com/maps/place/Romashka",
+            "twoGisUrlConfirmed": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+    est = session.get(f"{base_url}/api/establishments").json()["establishments"][0]
+    assert est["twoGisUrl"] == "https://www.google.com/maps/place/Romashka"
+    scan = req_lib.get(f"{base_url}/api/scan/{r.json()['qrcode']['code']}")
+    assert scan.json()["reviewRouting"]["5"]["action"] == "TWO_GIS"
+
+
+def test_quick_start_accepts_2gis_geo_share_link(base_url):
+    session = _new_session(base_url, "qs-2gis-geo")
+    r = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={
+            "intent": "reviews",
+            "name": "Geo share",
+            "twoGisUrl": "https://2gis.ru/kirov/geo/70000001119100767?inv_by=a1235024&inv_ts=1795290007",
+        },
+    )
+    assert r.status_code == 200, r.text
+    est = session.get(f"{base_url}/api/establishments").json()["establishments"][0]
+    assert est["twoGisUrl"] == "https://2gis.ru/kirov/firm/70000001119100767"
+
+
+def test_quick_start_rejects_unsafe_2gis_url_even_confirmed(base_url):
+    session = _new_session(base_url, "qs-2gis-js")
+    for bad in ["javascript:alert(1)", "Кафе Ромашка"]:
+        r = session.post(
+            f"{base_url}/api/setup/quick-start",
+            json={"intent": "reviews", "name": "JS", "twoGisUrl": bad, "twoGisUrlConfirmed": True},
+        )
+        assert r.status_code == 400, (bad, r.text)
+        assert "twoGisWarning" not in r.json()
     assert session.get(f"{base_url}/api/establishments").json()["establishments"] == []
 
 
