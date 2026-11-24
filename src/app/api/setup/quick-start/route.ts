@@ -47,6 +47,7 @@ import {
 } from "@/lib/business-card";
 import { ensureDefaultEmailContact } from "@/lib/owner-messenger-notify";
 import { checkTwoGisInput, extractPastedUrl } from "@/lib/two-gis-url";
+import { projectNameFromUrl } from "@/lib/redirect-project-name";
 
 function resolveYandexMapsUrl(raw: string | undefined): {
   normalized: string | null;
@@ -167,7 +168,7 @@ export async function POST(request: Request) {
             : rawIntent === "form"
               ? "form"
               : "reviews";
-  const trimmedName = name?.trim();
+  let trimmedName = name?.trim();
   const yandexResolved = resolveYandexMapsUrl(yandexMapsUrl);
   const trimmedYandex = yandexResolved.normalized;
   // Для отзывов на FREE достаточно одной площадки: Яндекс.Карты или 2GIS.
@@ -218,6 +219,11 @@ export async function POST(request: Request) {
     if (redirectProblem) {
       return NextResponse.json({ error: redirectProblem }, { status: 400 });
     }
+  }
+
+  // «Просто QR на ссылку»: название проекта не спрашиваем — берём из адреса.
+  if (!establishmentId && !trimmedName && intent === "redirect") {
+    trimmedName = projectNameFromUrl(trimmedRedirect) ?? undefined;
   }
 
   if (!establishmentId && !trimmedName) {

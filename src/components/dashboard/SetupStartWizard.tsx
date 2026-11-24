@@ -95,6 +95,8 @@ import {
 } from "lucide-react";
 import { FORM_PRESETS } from "@/lib/form-config";
 import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
+import { projectNameFromUrl } from "@/lib/redirect-project-name";
+import SetupDesignPicker from "@/components/dashboard/SetupDesignPicker";
 import { signOutTo } from "@/lib/sign-out-client";
 
 export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form";
@@ -345,7 +347,7 @@ function IntentOptionCard({
       </div>
       {/* На телефоне карточка — заголовок, слоган и CTA; подробности с sm+. */}
       <ul className="mb-5 hidden flex-1 space-y-2 sm:block">
-        {intentFeatures(option, paid).map((feature) => (
+        {intentFeatures(option, paid).slice(0, 3).map((feature) => (
           <li key={feature} className="flex items-start gap-2 text-xs leading-relaxed text-slate-600">
             <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-500" strokeWidth={2.5} />
             <span>{feature}</span>
@@ -514,6 +516,10 @@ export default function SetupStartWizard({
     serviceArea: "",
   });
   const [cardLinkShared, setCardLinkShared] = useState(false);
+  // «Просто QR на ссылку» прямо на экране выбора: ссылка → сразу готовый QR, без второй формы.
+  const [quickUrl, setQuickUrl] = useState("");
+  const [quickError, setQuickError] = useState("");
+  const quickSubmitPending = useRef(false);
   // Импорт с Taplink: имя, телефон и мессенджеры — в поля мастера, остальное уходит в quick-start.
   const taplinkParam = searchParams.get("taplink")?.trim() ?? "";
   const [taplinkCard, setTaplinkCard] = useState<TaplinkImportedCard | null>(null);
@@ -706,7 +712,7 @@ export default function SetupStartWizard({
         reportFormFailure(intent, "client", tgError);
         return;
       }
-    } else if (!usingExistingOrg && !form.name.trim()) {
+    } else if (!usingExistingOrg && !form.name.trim() && intent !== "redirect") {
       setError("Укажите название проекта");
       reportFormFailure(intent, "client", "Укажите название проекта");
       return;
@@ -915,6 +921,44 @@ export default function SetupStartWizard({
       setLoading(false);
     }
   }
+
+  // Быстрая ссылка: шаг формы уже открыт с подставленной ссылкой — создаём QR сразу.
+  // При ошибке человек остаётся в форме редиректа с текстом ошибки и своей ссылкой.
+  useEffect(() => {
+    if (!quickSubmitPending.current || step !== "form" || intent !== "redirect") return;
+    quickSubmitPending.current = false;
+    void createFromForm();
+    // createFromForm читает актуальное состояние этого рендера.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, intent, form.redirectUrl]);
+
+  const startQuickLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = quickUrl.trim();
+    if (!raw) {
+      setQuickError("Вставьте ссылку, например example.com или t.me/ваш_канал");
+      return;
+    }
+    const url = extractPastedUrl(raw);
+    if (!projectNameFromUrl(url)) {
+      const msg =
+        "Это не похоже на ссылку. Нужен адрес вида example.com. Чтобы показать телефон и мессенджеры, выберите «QR-визитку» ниже.";
+      setQuickError(msg);
+      reportFormFailure("redirect", "client", "quick_link_not_a_link", undefined, raw);
+      return;
+    }
+    setQuickError("");
+    trackEvent("setup.intent_selected", {
+      intent: "redirect",
+      via: "quick_link",
+      orgMode: usingExistingOrg ? "existing" : orgMode ?? "new",
+    });
+    setIntent("redirect");
+    setError("");
+    proceedWithIntent("redirect");
+    setForm((prev) => ({ ...prev, redirectUrl: url }));
+    quickSubmitPending.current = true;
+  };
 
   const proceedWithIntent = (value: SetupIntent) => {
     if (usingExistingOrg && selectedEstablishment) {
@@ -1493,7 +1537,19 @@ export default function SetupStartWizard({
             </Card>
           )}
 
-          {isFirstLaunch && (
+          {isRedirect && !rerun && (
+            <SetupDesignPicker
+              scanUrl={scanUrl}
+              onPick={(presetId) =>
+                goNextStep(
+                  presetId ? `templates:${presetId}` : "templates",
+                  `${TEMPLATE_ROUTES.qr}?bindQr=${result.qrcode.id}${presetId ? `&preset=${encodeURIComponent(presetId)}` : ""}`,
+                )
+              }
+            />
+          )}
+
+          {isFirstLaunch && !isRedirect && (
             <div className="bg-amber-50/80 border border-amber-200/50 rounded-xl p-4 text-xs text-amber-950 leading-relaxed space-y-1">
               <p className="font-bold flex items-center gap-1 text-amber-900">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -1558,7 +1614,7 @@ export default function SetupStartWizard({
               )}
               <Button
                 size="lg"
-                variant={(isMenu || isFormResult) && projectId ? "outline" : undefined}
+                variant={((isMenu || isFormResult) && projectId) || (isRedirect && !rerun) ? "outline" : undefined}
                 className="w-full"
                 onClick={() =>
                   goNextStep(
@@ -1572,19 +1628,6 @@ export default function SetupStartWizard({
                 Перейти к QR-коду
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
-              {isRedirect && (
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="w-full"
-                  onClick={() =>
-                    goNextStep("templates", `${TEMPLATE_ROUTES.qr}?bindQr=${result.qrcode.id}`)
-                  }
-                >
-                  <Palette className="w-4 h-4 mr-2" />
-                  Оформить дизайн QR-кода
-                </Button>
-              )}
               {!isRedirect && !isReviews && !isMenu && !isFormResult && projectId && (
                 <Button
                   size="lg"
@@ -1792,6 +1835,13 @@ export default function SetupStartWizard({
   }
 
   if (step === "intent") {
+    // Реклама «генератор qr / qr по ссылке» приводит людей, которым нужен просто QR на ссылку:
+    // половина уходила с экрана из шести бизнес-сценариев за 30 секунд. Им — поле ссылки сверху.
+    const showQuickLink =
+      !utmContext.hideRedirect && (utmContext.hint === null || utmContext.hint === "generator");
+    const gridOptions = showQuickLink
+      ? visibleIntentOptions.filter((o) => o.id !== "redirect")
+      : visibleIntentOptions;
     return (
       <SetupWizardShell>
         <div className="mx-auto max-w-5xl w-full space-y-10">
@@ -1813,7 +1863,9 @@ export default function SetupStartWizard({
             <p className="mx-auto max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
               {usingExistingOrg
                 ? "Выберите сценарий работы для нового QR-кода. Вы сможете изменить его в любой момент."
-                : "Выберите основной сценарий. Мы создадим проект и сгенерируем QR-код. Настройки можно будет изменить позже."}
+                : showQuickLink
+                  ? "Вставьте ссылку — и QR-код готов. Или выберите сценарий для бизнеса ниже."
+                  : "Выберите основной сценарий. Мы создадим проект и сгенерируем QR-код. Настройки можно будет изменить позже."}
             </p>
           </div>
 
@@ -1854,16 +1906,85 @@ export default function SetupStartWizard({
             </div>
           )}
 
+          {showQuickLink && (
+            <section
+              className="mx-auto w-full max-w-2xl rounded-2xl border-2 border-emerald-300 bg-white p-5 shadow-lg shadow-emerald-100/70 sm:p-6"
+              aria-labelledby="quick-link-title"
+            >
+              <div className="mb-4 flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 text-emerald-700 ring-1 ring-emerald-200/60">
+                  <QrCode className="h-6 w-6" strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="quick-link-title" className="text-lg font-bold text-slate-900 leading-snug">
+                    Просто QR-код на ссылку
+                  </h2>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    Сайт, соцсеть, видео, документ — ссылку можно поменять после печати
+                  </p>
+                </div>
+              </div>
+              <form onSubmit={startQuickLink} noValidate className="flex flex-col gap-2 sm:flex-row">
+                <label htmlFor="quick-link-url" className="sr-only">
+                  Ссылка
+                </label>
+                <input
+                  id="quick-link-url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="url"
+                  value={quickUrl}
+                  onChange={(e) => {
+                    setQuickUrl(e.target.value);
+                    if (quickError) setQuickError("");
+                  }}
+                  placeholder="https://example.com"
+                  aria-invalid={quickError ? true : undefined}
+                  aria-describedby={quickError ? "quick-link-error" : "quick-link-hint"}
+                  className={`h-12 min-w-0 flex-1 rounded-xl border bg-white px-4 text-base text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 ${
+                    quickError ? "border-red-400" : "border-slate-300"
+                  }`}
+                />
+                <Button type="submit" className="h-12 whitespace-nowrap px-6 text-base" disabled={loading}>
+                  {loading ? "Создаём…" : "Создать QR"}
+                  {!loading && <ArrowRight className="ml-2 h-4 w-4" />}
+                </Button>
+              </form>
+              {quickError ? (
+                <p id="quick-link-error" className="mt-2 text-sm text-red-600">
+                  {quickError}
+                </p>
+              ) : (
+                <p id="quick-link-hint" className="mt-2 text-xs leading-relaxed text-slate-500">
+                  {paidFeatures
+                    ? "Бесплатно. Цвета, логотип и форму кода настроите на следующем шаге."
+                    : `Бесплатно. Цвета, логотип и форму настроите дальше. На FREE гость ${REDIRECT_INTERSTITIAL_SECONDS} сек. видит экран QrStars перед переходом, в PRO — сразу.`}
+                </p>
+              )}
+            </section>
+          )}
+
+          {showQuickLink && (
+            <div className="mx-auto flex max-w-4xl items-center gap-3 text-sm font-medium text-slate-500">
+              <span className="h-px flex-1 bg-slate-200" />
+              <span className="text-center">Или QR для бизнеса — отзывы, меню, визитка, анкета</span>
+              <span className="h-px flex-1 bg-slate-200" />
+            </div>
+          )}
+
           <div
             className={`grid gap-5 md:items-stretch ${
-              visibleIntentOptions.length >= 4
+              gridOptions.length >= 4
                 ? "md:grid-cols-2 max-w-4xl mx-auto"
-                : visibleIntentOptions.length <= 2
+                : gridOptions.length <= 2
                   ? "md:grid-cols-2 max-w-3xl mx-auto"
                   : "md:grid-cols-3"
             }`}
           >
-            {visibleIntentOptions.map((option) => (
+            {gridOptions.map((option) => (
               <IntentOptionCard
                 key={option.id}
                 option={option}
@@ -1907,7 +2028,9 @@ export default function SetupStartWizard({
               ? "«Микросайт» (PRO) и «QR-меню» тоже подойдут — к ним можно добавить сбор отзывов."
               : utmContext.hint === "menu"
                 ? "Нужны отзывы на картах? Выберите «Умный сбор отзывов» — или добавьте их позже в личном кабинете."
-                : "Нет карточки на картах? Выберите прямую ссылку — она ведёт куда угодно: сайт, соцсеть, документ в облаке. «Умный сбор отзывов» работает со ссылкой на организацию в Яндекс.Картах или 2GIS."}
+                : showQuickLink
+                  ? "«Умный сбор отзывов» работает со ссылкой на организацию в Яндекс.Картах или 2GIS. Нет карточки на картах — сделайте QR на ссылку выше или QR-визитку."
+                  : "Нет карточки на картах? Выберите прямую ссылку — она ведёт куда угодно: сайт, соцсеть, документ в облаке. «Умный сбор отзывов» работает со ссылкой на организацию в Яндекс.Картах или 2GIS."}
           </p>
 
           {!rerun && (
@@ -1998,7 +2121,7 @@ export default function SetupStartWizard({
             {isReviews
               ? "Настройка сбора отзывов"
               : isRedirect
-                ? "Настройка редиректа"
+                ? "QR-код на ссылку"
                 : isMenu
                   ? "Настройка QR-меню"
                   : isCard
@@ -2027,7 +2150,7 @@ export default function SetupStartWizard({
             ) : isReviews ? (
               "Укажите название проекта и ссылку на карточку в Яндекс.Картах или 2GIS. Мы сгенерируем QR-код, который сразу начнёт собирать отзывы."
             ) : isRedirect ? (
-              "Укажите название проекта и ссылку. QR можно печатать сразу — ссылку потом меняете в кабинете без перепечатки."
+              "Вставьте ссылку — QR-код будет готов сразу. Ссылку потом можно поменять в кабинете без перепечатки."
             ) : isMenu ? (
               "Введите название проекта. Мы создадим базовое меню с примерами позиций и QR-код для гостей."
             ) : isForm ? (
@@ -2144,7 +2267,7 @@ export default function SetupStartWizard({
               </>
             )}
 
-            {!usingExistingOrg && !isCard && (
+            {!usingExistingOrg && !isCard && !isRedirect && (
               <div>
                 <Input
                   label="Название проекта *"
@@ -2200,17 +2323,10 @@ export default function SetupStartWizard({
 
             {isRedirect && (
               <>
-                <Input
-                  label="Название / метка QR"
-                  className="max-sm:text-base"
-                  value={form.qrLabel}
-                  onChange={(e) => setForm({ ...form, qrLabel: e.target.value })}
-                  placeholder="Например: Сайт, Баннер, Telegram"
-                />
                 <div>
                   <Input
-                    label="Ссылка для перенаправления *"
-                  className="max-sm:text-base"
+                    label="Ссылка *"
+                    className="max-sm:text-base"
                     type="text"
                     inputMode="url"
                     autoCapitalize="off"
@@ -2228,6 +2344,15 @@ export default function SetupStartWizard({
                       : `На бесплатном тарифе гость ${REDIRECT_INTERSTITIAL_SECONDS} сек. видит экран QrStars и переходит по ссылке. В PRO — переход сразу.`}
                   </p>
                 </div>
+                {!usingExistingOrg && (
+                  <Input
+                    label="Название проекта (необязательно)"
+                    className="max-sm:text-base"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder={projectNameFromUrl(form.redirectUrl) ?? "Подставим из ссылки"}
+                  />
+                )}
               </>
             )}
 

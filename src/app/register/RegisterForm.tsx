@@ -143,7 +143,7 @@ function RegisterForm() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-white flex items-center justify-center px-4">
-      <form onSubmit={handleSubmit} noValidate className="max-w-sm w-full space-y-5">
+      <div className="max-w-sm w-full space-y-5">
         <div className="text-center">
           <a
             href="https://qrstars.ru"
@@ -188,6 +188,9 @@ function RegisterForm() {
           <span className="h-px flex-1 bg-gray-200" />
         </div>
 
+        {/* Кнопки VK и Яндекса — вне <form>: VK SDK рисует <button> без type, и Enter
+            в поле пароля «нажимал» его вместо отправки формы (уводил в VK). */}
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <Input
           id="name"
           label="Имя"
@@ -266,6 +269,7 @@ function RegisterForm() {
         <Button type="submit" size="lg" className="w-full" disabled={loading}>
           {loading ? "Создаём аккаунт..." : "Зарегистрироваться"}
         </Button>
+        </form>
 
         <p className="text-sm text-gray-500 text-center">
           Уже есть аккаунт?{" "}
@@ -273,7 +277,7 @@ function RegisterForm() {
             Войти
           </Link>
         </p>
-      </form>
+      </div>
     </div>
   );
 }

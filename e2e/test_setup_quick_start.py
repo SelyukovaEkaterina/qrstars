@@ -418,14 +418,12 @@ def test_quick_start_redirect_creates_project(base_url):
     session = req_lib.Session()
     login(session, base_url, email, password)
 
-    missing_name = session.post(
+    # Без ссылки редирект не создаётся (название с 2026-11-24 необязательно — берётся из адреса).
+    missing_url = session.post(
         f"{base_url}/api/setup/quick-start",
-        json={
-            "intent": "redirect",
-            "redirectUrl": "https://example.com/promo",
-        },
+        json={"intent": "redirect", "name": "Промо-кампания"},
     )
-    assert missing_name.status_code == 400, missing_name.text
+    assert missing_url.status_code == 400, missing_url.text
 
     r = session.post(
         f"{base_url}/api/setup/quick-start",
@@ -717,6 +715,39 @@ def test_quick_start_redirect_takes_link_from_text(base_url):
     assert r.status_code == 200, r.text
     qr = session.get(f"{base_url}/api/qrcodes", params={"id": r.json()["qrcode"]["id"]}).json()["qrcode"]
     assert qr["redirectUrl"] == "https://example.com/promo"
+
+
+def test_quick_start_redirect_without_name_takes_it_from_link(base_url):
+    """«Просто QR на ссылку»: название не спрашиваем — проект называется по адресу."""
+    session = _new_session(base_url, "qs-redir-noname")
+    r = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "redirect", "redirectUrl": "https://www.t.me/qrstars_channel"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["establishment"]["name"] == "t.me/qrstars_channel"
+    qr = session.get(f"{base_url}/api/qrcodes", params={"id": r.json()["qrcode"]["id"]}).json()["qrcode"]
+    assert qr["redirectUrl"] == "https://www.t.me/qrstars_channel"
+
+    other = _new_session(base_url, "qs-redir-noname2")
+    r2 = other.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "redirect", "name": "  ", "redirectUrl": "example.com/promo"},
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["establishment"]["name"] == "example.com"
+
+
+def test_quick_start_without_name_still_required_for_other_intents(base_url):
+    session = _new_session(base_url, "qs-menu-noname")
+    r = session.post(f"{base_url}/api/setup/quick-start", json={"intent": "menu"})
+    assert r.status_code == 400, r.text
+    assert "название проекта" in r.json()["error"]
+    # Редирект без названия и без нормальной ссылки — ошибка про ссылку, проект не создаётся.
+    r2 = session.post(f"{base_url}/api/setup/quick-start", json={"intent": "redirect", "redirectUrl": "Ромашка"})
+    assert r2.status_code == 400, r2.text
+    assert "ссылка" in r2.json()["error"].lower()
+    assert session.get(f"{base_url}/api/establishments").json()["establishments"] == []
 
 
 def test_quick_start_redirect_rejects_plain_words(base_url):

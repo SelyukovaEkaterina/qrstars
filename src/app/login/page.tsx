@@ -42,7 +42,7 @@ function LoginForm() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-white flex items-center justify-center px-4">
-      <form onSubmit={handleSubmit} className="max-w-sm w-full space-y-6">
+      <div className="max-w-sm w-full space-y-6">
         <div className="text-center">
           <h1 className="text-3xl font-bold text-gray-900">QrStars.ru</h1>
           <p className="text-gray-500 mt-2">Вход в личный кабинет</p>
@@ -63,6 +63,9 @@ function LoginForm() {
           <span className="h-px flex-1 bg-gray-200" />
         </div>
 
+        {/* Кнопки VK и Яндекса — вне <form>: VK SDK рисует <button> без type, и Enter
+            в поле пароля «нажимал» его вместо отправки формы (уводил в VK). */}
+        <form onSubmit={handleSubmit} className="space-y-6">
         <Input
           id="email"
           label="Email"
@@ -86,6 +89,7 @@ function LoginForm() {
         <Button type="submit" size="lg" className="w-full" disabled={loading}>
           {loading ? "Входим..." : "Войти"}
         </Button>
+        </form>
 
         <div className="text-center space-y-1">
           <a href="/forgot-password" className="text-sm text-indigo-600 hover:text-indigo-800 font-medium">
@@ -107,7 +111,7 @@ function LoginForm() {
             После регистрации настроите QR за 2 минуты
           </p>
         </div>
-      </form>
+      </div>
     </div>
   );
 }
