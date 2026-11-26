@@ -64,7 +64,7 @@ function resolveYandexMapsUrl(raw: string | undefined): {
   return { normalized: normalizeYandexMapsUrl(trimmed)!, error: null };
 }
 
-export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form";
+export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "file" | "wifi";
 
 const CONTACT_PROVIDER_PRIORITY = ["TELEGRAM", "MAX", "EMAIL"] as const;
 
@@ -167,7 +167,11 @@ export async function POST(request: Request) {
             ? "card"
             : rawIntent === "form"
               ? "form"
-              : "reviews";
+              : rawIntent === "file"
+                ? "file"
+                : rawIntent === "wifi"
+                  ? "wifi"
+                  : "reviews";
   let trimmedName = name?.trim();
   const yandexResolved = resolveYandexMapsUrl(yandexMapsUrl);
   const trimmedYandex = yandexResolved.normalized;
@@ -225,6 +229,47 @@ export async function POST(request: Request) {
   if (!establishmentId && !trimmedName && intent === "redirect") {
     trimmedName = projectNameFromUrl(trimmedRedirect) ?? undefined;
   }
+
+  // QR на файл: файл уже загружен через /api/file-assets/upload — привязываем только свой.
+  // В поле ссылки люди вставляли путь к файлу на компьютере («C:\…\памятка.pdf»).
+  let fileAsset: { id: string; title: string | null; fileName: string } | null = null;
+  if (intent === "file") {
+    const fileAssetId = typeof body.fileAssetId === "string" ? body.fileAssetId : "";
+    fileAsset = fileAssetId
+      ? await prisma.fileAsset.findFirst({
+          where: { id: fileAssetId, userId },
+          select: { id: true, title: true, fileName: true },
+        })
+      : null;
+    if (!fileAsset) {
+      return NextResponse.json({ error: "Загрузите файл" }, { status: 400 });
+    }
+    if (!establishmentId && !trimmedName) {
+      trimmedName = (fileAsset.title || fileAsset.fileName).slice(0, 60);
+    }
+  }
+
+  // QR на Wi‑Fi: гость подключается к сети одним нажатием.
+  const wifiSsid = typeof body.wifiSsid === "string" ? body.wifiSsid.trim().slice(0, 64) : "";
+  const wifiPassword =
+    typeof body.wifiPassword === "string" ? body.wifiPassword.trim().slice(0, 128) : "";
+  if (intent === "wifi") {
+    if (!wifiSsid) {
+      return NextResponse.json({ error: "Укажите название сети Wi‑Fi" }, { status: 400 });
+    }
+    if (wifiPassword && wifiPassword.length < 8) {
+      return NextResponse.json(
+        { error: "Пароль Wi‑Fi — не короче 8 символов. Если пароля нет, оставьте поле пустым" },
+        { status: 400 }
+      );
+    }
+    if (!establishmentId && !trimmedName) trimmedName = `Wi‑Fi ${wifiSsid}`.slice(0, 60);
+  }
+  const wifiData = {
+    ssid: wifiSsid,
+    password: wifiPassword || null,
+    encryption: wifiPassword ? "WPA" : "nopass",
+  };
 
   if (!establishmentId && !trimmedName) {
     return NextResponse.json(
@@ -289,9 +334,20 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  if (intent === "card" && phoneDigits(cardFields.phone).length < 10) {
+  // Телефон или хотя бы один мессенджер: мастера без публичного номера уходили из мастера.
+  const cardHasMessenger = Boolean(
+    cardFields.whatsapp?.trim() || cardFields.telegram?.trim() || cardFields.maxUrl?.trim()
+  );
+  const cardPhoneDigits = phoneDigits(cardFields.phone).length;
+  if (intent === "card" && cardPhoneDigits > 0 && cardPhoneDigits < 10) {
     return NextResponse.json(
-      { error: "Укажите телефон — по нему клиенты будут звонить" },
+      { error: "Проверьте телефон — в нём меньше 10 цифр" },
+      { status: 400 }
+    );
+  }
+  if (intent === "card" && cardPhoneDigits === 0 && !cardHasMessenger) {
+    return NextResponse.json(
+      { error: "Укажите телефон или Telegram / WhatsApp / MAX — чтобы клиенты могли связаться" },
       { status: 400 }
     );
   }
@@ -344,7 +400,11 @@ export async function POST(request: Request) {
             ? "BUSINESS_CARD"
             : intent === "form"
               ? "FORM"
-              : "LANDING";
+              : intent === "file"
+                ? "FILE"
+                : intent === "wifi"
+                  ? "WIFI"
+                  : "LANDING";
   const qrLabel =
     trimmedQrLabel ||
     (intent === "reviews"
@@ -357,7 +417,11 @@ export async function POST(request: Request) {
             ? "Визитка"
             : intent === "form"
               ? formPreset.name
-              : "Основной");
+              : intent === "file"
+                ? "Файл"
+                : intent === "wifi"
+                  ? "Wi‑Fi"
+                  : "Основной");
 
   const ownedCount = await prisma.establishment.count({ where: { userId } });
   const subscription = await findActiveSubscription(userId);
@@ -451,6 +515,7 @@ export async function POST(request: Request) {
         twoGisUrl: true,
         businessCardId: true,
         menuId: true,
+        wifiConfigId: true,
       },
     });
     if (!establishment) {
@@ -542,6 +607,25 @@ export async function POST(request: Request) {
         }
       }
 
+      // У проекта одна сеть Wi‑Fi (её показывают все Wi‑Fi-QR проекта) — обновляем её,
+      // а если сети ещё нет — создаём и делаем основной.
+      let wifiConfigId: string | undefined;
+      if (intent === "wifi") {
+        if (establishment.wifiConfigId) {
+          wifiConfigId = establishment.wifiConfigId;
+          await tx.wifiConfig.update({ where: { id: wifiConfigId }, data: wifiData });
+        } else {
+          const wifi = await tx.wifiConfig.create({
+            data: { ...wifiData, user: { connect: { id: userId } }, estId: establishmentId },
+          });
+          wifiConfigId = wifi.id;
+          await tx.establishment.update({
+            where: { id: establishmentId },
+            data: { wifiConfig: { connect: { id: wifi.id } } },
+          });
+        }
+      }
+
       const formId =
         intent === "form"
           ? (
@@ -569,6 +653,8 @@ export async function POST(request: Request) {
           ...(intent === "redirect" ? { redirectUrl: trimmedRedirect } : {}),
           ...(menuId ? { menu: { connect: { id: menuId } } } : {}),
           ...(businessCardId ? { businessCard: { connect: { id: businessCardId } } } : {}),
+          ...(wifiConfigId ? { wifiConfig: { connect: { id: wifiConfigId } } } : {}),
+          ...(fileAsset ? { fileAsset: { connect: { id: fileAsset.id } } } : {}),
         },
       });
 
@@ -644,6 +730,18 @@ export async function POST(request: Request) {
       });
     }
 
+    let wifiConfigId: string | undefined;
+    if (intent === "wifi") {
+      const wifi = await tx.wifiConfig.create({
+        data: { ...wifiData, user: { connect: { id: userId } }, estId: establishment.id },
+      });
+      wifiConfigId = wifi.id;
+      await tx.establishment.update({
+        where: { id: establishment.id },
+        data: { wifiConfig: { connect: { id: wifi.id } } },
+      });
+    }
+
     const formId =
       intent === "form"
         ? (
@@ -671,6 +769,8 @@ export async function POST(request: Request) {
         ...(intent === "redirect" ? { redirectUrl: trimmedRedirect } : {}),
         ...(menuId ? { menu: { connect: { id: menuId } } } : {}),
         ...(businessCardId ? { businessCard: { connect: { id: businessCardId } } } : {}),
+        ...(wifiConfigId ? { wifiConfig: { connect: { id: wifiConfigId } } } : {}),
+        ...(fileAsset ? { fileAsset: { connect: { id: fileAsset.id } } } : {}),
       },
     });
 

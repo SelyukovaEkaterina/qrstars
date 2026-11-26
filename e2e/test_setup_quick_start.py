@@ -2,7 +2,7 @@ import uuid
 
 import requests as req_lib
 
-from conftest import login, set_user_plan, reset_user_to_free
+from conftest import login, set_user_plan, reset_user_to_free, upload_test_file_asset
 
 
 def unique_email(prefix="qs"):
@@ -797,3 +797,96 @@ def test_quick_start_second_card_on_free_points_to_card_editor(base_url):
     assert body["upgradeRequired"] == "NETWORK"
     assert "изменить" in body["error"]
     assert len(session.get(f"{base_url}/api/establishments").json()["establishments"]) == 1
+
+
+def test_quick_start_file_creates_file_qr_named_after_file(base_url):
+    """В поле ссылки вставляли путь к файлу на компьютере — теперь файл загружается, QR ведёт на него."""
+    session = _new_session(base_url, "qs-file")
+    asset = upload_test_file_asset(
+        session, base_url, file_name="памятка для родителей.pdf", content=b"%PDF-1.4 test", mime_type="application/pdf"
+    )
+    r = session.post(f"{base_url}/api/setup/quick-start", json={"intent": "file", "fileAssetId": asset["id"]})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["qrcode"]["mode"] == "FILE"
+    assert data["establishment"]["name"] == "памятка для родителей"
+    qr = session.get(f"{base_url}/api/qrcodes", params={"id": data["qrcode"]["id"]}).json()["qrcode"]
+    assert qr["fileAssetId"] == asset["id"]
+    scan = session.get(f"{base_url}/q/{data['qrcode']['code']}")
+    assert scan.status_code == 200
+    assert "памятка для родителей" in scan.text
+
+
+def test_quick_start_file_requires_own_file(base_url):
+    owner = _new_session(base_url, "qs-file-owner")
+    asset = upload_test_file_asset(owner, base_url, file_name="secret.pdf", content=b"%PDF-1.4", mime_type="application/pdf")
+    stranger = _new_session(base_url, "qs-file-stranger")
+    r = stranger.post(f"{base_url}/api/setup/quick-start", json={"intent": "file", "fileAssetId": asset["id"]})
+    assert r.status_code == 400, r.text
+    r2 = stranger.post(f"{base_url}/api/setup/quick-start", json={"intent": "file"})
+    assert r2.status_code == 400, r2.text
+    assert stranger.get(f"{base_url}/api/establishments").json()["establishments"] == []
+
+
+def test_quick_start_wifi_creates_wifi_qr(base_url):
+    session = _new_session(base_url, "qs-wifi")
+    r = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "wifi", "wifiSsid": "Romashka_Guest", "wifiPassword": "coffee2026"},
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["qrcode"]["mode"] == "WIFI"
+    assert data["establishment"]["name"] == "Wi‑Fi Romashka_Guest"
+    qr = session.get(f"{base_url}/api/qrcodes", params={"id": data["qrcode"]["id"]}).json()["qrcode"]
+    assert qr["wifiConfig"]["ssid"] == "Romashka_Guest"
+    assert qr["wifiConfig"]["password"] == "coffee2026"
+    assert qr["wifiConfig"]["encryption"] == "WPA"
+    scan = session.get(f"{base_url}/q/{data['qrcode']['code']}")
+    assert scan.status_code == 200
+    assert "Romashka_Guest" in scan.text
+
+    # Открытая сеть — без пароля.
+    other = _new_session(base_url, "qs-wifi-open")
+    r2 = other.post(f"{base_url}/api/setup/quick-start", json={"intent": "wifi", "wifiSsid": "Free"})
+    assert r2.status_code == 200, r2.text
+    qr2 = other.get(f"{base_url}/api/qrcodes", params={"id": r2.json()["qrcode"]["id"]}).json()["qrcode"]
+    assert qr2["wifiConfig"]["encryption"] == "nopass"
+
+
+def test_quick_start_wifi_validates_input(base_url):
+    session = _new_session(base_url, "qs-wifi-bad")
+    r = session.post(f"{base_url}/api/setup/quick-start", json={"intent": "wifi", "wifiPassword": "coffee2026"})
+    assert r.status_code == 400, r.text
+    assert "сети" in r.json()["error"]
+    r2 = session.post(f"{base_url}/api/setup/quick-start", json={"intent": "wifi", "wifiSsid": "Net", "wifiPassword": "123"})
+    assert r2.status_code == 400, r2.text
+    assert "8 символов" in r2.json()["error"]
+    assert session.get(f"{base_url}/api/establishments").json()["establishments"] == []
+
+
+def test_quick_start_card_without_phone_needs_messenger(base_url):
+    """Мастера без публичного номера: визитка с Telegram/MAX вместо телефона."""
+    session = _new_session(base_url, "qs-card-nophone")
+    r = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "card", "name": "Анна Смирнова", "profession": "Маникюр"},
+    )
+    assert r.status_code == 400, r.text
+    assert "Telegram" in r.json()["error"]
+    r_short = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "card", "name": "Анна Смирнова", "phone": "12345", "telegram": "@anna"},
+    )
+    assert r_short.status_code == 400, r_short.text
+    assert "10 цифр" in r_short.json()["error"]
+
+    r2 = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "card", "name": "Анна Смирнова", "profession": "Маникюр", "telegram": "@anna_nails"},
+    )
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["qrcode"]["mode"] == "BUSINESS_CARD"
+    scan = session.get(f"{base_url}/q/{r2.json()['qrcode']['code']}")
+    assert scan.status_code == 200
+    assert "anna_nails" in scan.text

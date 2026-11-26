@@ -111,9 +111,11 @@ def test_card_switches_from_email_to_telegram_after_linking(base_url):
     assert card["contactMessenger"]["provider"] == "TELEGRAM"
 
 
-def test_quick_start_card_requires_phone(base_url):
+def test_quick_start_card_requires_phone_or_messenger(base_url):
     session, _ = new_user_session(base_url)
-    r = quick_start_card(session, base_url, phone="", whatsapp="")
+    # Без телефона и мессенджеров — ошибка; с Telegram без телефона визитка создаётся
+    # (test_setup_quick_start.py::test_quick_start_card_without_phone_needs_messenger).
+    r = quick_start_card(session, base_url, phone="", whatsapp="", telegram="")
     assert r.status_code == 400
     assert "телефон" in r.json()["error"].lower()
 

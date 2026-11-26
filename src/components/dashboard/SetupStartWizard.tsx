@@ -28,6 +28,7 @@ import {
   parseSetupIntentParam,
   parseSetupUtmContext,
   resolveAutoSelectedIntent,
+  type SetupIntentId,
 } from "@/lib/setup-utm-intent";
 import {
   normalizeYandexMapsUrl,
@@ -57,7 +58,7 @@ import {
   projectPagePath,
   projectQrPath,
 } from "@/lib/project-routes";
-import { MASTER_PROFESSION_SUGGESTIONS, phoneDigits, telegramInputError } from "@/lib/business-card";
+import { MASTER_PROFESSION_SUGGESTIONS, maxHref, phoneDigits, telegramInputError } from "@/lib/business-card";
 import TaplinkImportPanel, {
   type TaplinkImportedCard,
   type TaplinkImportResult,
@@ -97,9 +98,11 @@ import { FORM_PRESETS } from "@/lib/form-config";
 import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
 import { projectNameFromUrl } from "@/lib/redirect-project-name";
 import SetupDesignPicker from "@/components/dashboard/SetupDesignPicker";
+import SetupQuickCreate, { type QuickMode } from "@/components/dashboard/SetupQuickCreate";
 import { signOutTo } from "@/lib/sign-out-client";
 
-export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form";
+/** file / wifi — только из блока «Просто QR-код» сверху, карточек в сетке у них нет. */
+export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "file" | "wifi";
 
 const REDIRECT_INSTANT_FEATURE = "Мгновенный переход по вашей ссылке при сканировании";
 const REDIRECT_FREE_FEATURE = "Переход через короткий экран QrStars (на PRO — мгновенно)";
@@ -110,7 +113,7 @@ function intentFeatures(option: (typeof INTENT_OPTIONS)[number], paid: boolean):
 }
 
 const INTENT_OPTIONS: {
-  id: SetupIntent;
+  id: SetupIntentId;
   title: string;
   tagline: string;
   icon: LucideIcon;
@@ -517,8 +520,6 @@ export default function SetupStartWizard({
   });
   const [cardLinkShared, setCardLinkShared] = useState(false);
   // «Просто QR на ссылку» прямо на экране выбора: ссылка → сразу готовый QR, без второй формы.
-  const [quickUrl, setQuickUrl] = useState("");
-  const [quickError, setQuickError] = useState("");
   const quickSubmitPending = useRef(false);
   // Импорт с Taplink: имя, телефон и мессенджеры — в поля мастера, остальное уходит в quick-start.
   const taplinkParam = searchParams.get("taplink")?.trim() ?? "";
@@ -701,9 +702,24 @@ export default function SetupStartWizard({
         reportFormFailure(intent, "client", "Укажите ваше имя");
         return;
       }
-      if (form.phone.replace(/\D/g, "").length < 10) {
-        setError("Укажите телефон — по нему клиенты будут звонить");
-        reportFormFailure(intent, "client", "Укажите телефон — по нему клиенты будут звонить");
+      // Телефон или мессенджер: мастера без публичного номера уходили из мастера (2026-11).
+      const phoneLen = form.phone.replace(/\D/g, "").length;
+      if (phoneLen > 0 && phoneLen < 10) {
+        setError("Проверьте телефон — в нём меньше 10 цифр");
+        reportFormFailure(intent, "client", "Проверьте телефон — в нём меньше 10 цифр");
+        return;
+      }
+      if (phoneLen === 0 && !cardForm.telegram.trim() && !cardForm.maxUrl.trim()) {
+        const msg = "Укажите телефон или Telegram / MAX — чтобы клиенты могли связаться";
+        setError(msg);
+        reportFormFailure(intent, "client", msg);
+        return;
+      }
+      if (cardForm.maxUrl.trim() && !maxHref(cardForm.maxUrl)) {
+        const msg = "Ссылка на MAX должна вести на профиль, например https://max.ru/…";
+        setError(msg);
+        // Что ввели — чтобы понять, какие ссылки MAX не проходят проверку.
+        reportFormFailure(intent, "client", msg, undefined, cardForm.maxUrl);
         return;
       }
       const tgError = telegramInputError(cardForm.telegram);
@@ -780,7 +796,7 @@ export default function SetupStartWizard({
         payload.telegram = cardForm.telegram;
         payload.maxUrl = cardForm.maxUrl;
         payload.serviceArea = cardForm.serviceArea;
-        if (cardForm.whatsappSame) payload.whatsapp = form.phone;
+        if (cardForm.whatsappSame && form.phone.trim()) payload.whatsapp = form.phone;
         else if (taplinkCard?.whatsapp) payload.whatsapp = taplinkCard.whatsapp;
         if (taplinkCard) {
           payload.importedCard = JSON.stringify({
@@ -932,22 +948,7 @@ export default function SetupStartWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, intent, form.redirectUrl]);
 
-  const startQuickLink = (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = quickUrl.trim();
-    if (!raw) {
-      setQuickError("Вставьте ссылку, например example.com или t.me/ваш_канал");
-      return;
-    }
-    const url = extractPastedUrl(raw);
-    if (!projectNameFromUrl(url)) {
-      const msg =
-        "Это не похоже на ссылку. Нужен адрес вида example.com. Чтобы показать телефон и мессенджеры, выберите «QR-визитку» ниже.";
-      setQuickError(msg);
-      reportFormFailure("redirect", "client", "quick_link_not_a_link", undefined, raw);
-      return;
-    }
-    setQuickError("");
+  const startQuickLink = (url: string) => {
     trackEvent("setup.intent_selected", {
       intent: "redirect",
       via: "quick_link",
@@ -958,6 +959,94 @@ export default function SetupStartWizard({
     proceedWithIntent("redirect");
     setForm((prev) => ({ ...prev, redirectUrl: url }));
     quickSubmitPending.current = true;
+  };
+
+  const reportQuickInvalid = (reason: string, input: string, mode: QuickMode) => {
+    reportFormFailure(
+      mode === "link" ? "redirect" : mode,
+      "client",
+      reason,
+      undefined,
+      // Пароль Wi‑Fi в аналитику не пишем.
+      mode === "wifi" ? undefined : input,
+    );
+  };
+
+  /** QR на файл или Wi‑Fi прямо с экрана выбора: формы-шага у этих сценариев нет. */
+  const createQuick = async (
+    value: "file" | "wifi",
+    extra: { fileAssetId?: string; wifiSsid?: string; wifiPassword?: string },
+  ): Promise<string | null> => {
+    if (loading || creatingRef.current) return null;
+    trackEvent("setup.intent_selected", {
+      intent: value,
+      via: "quick_link",
+      orgMode: usingExistingOrg ? "existing" : orgMode ?? "new",
+    });
+    trackEvent("setup.form_submitted", { intent: value, rerun, orgMode: usingExistingOrg ? "existing" : "new" });
+    creatingRef.current = true;
+    setLoading(true);
+    setIntent(value);
+    try {
+      if (rerun) {
+        const demoCode = value === "file" ? "demo-file" : "demo-wifi";
+        const mockResult = {
+          establishment: { id: "demo", name: "Демо-проект" },
+          qrcode: { id: "demo", code: demoCode, qrStyleTemplateId: qrStylePresetTemplateId(industryQrStylePreset(industry)) },
+          intent: value,
+        };
+        setResult(mockResult);
+        trackEvent("setup.completed", { intent: value, rerun: true });
+        setQrImageUrl(
+          await qrPreviewDataUrl(scanUrlForCode(demoCode), {
+            qrStyleTemplateId: mockResult.qrcode.qrStyleTemplateId,
+            isPro: paidFeatures,
+            size: 320,
+          }),
+        );
+        changeStep("success");
+        return null;
+      }
+      const payload: Record<string, string> = { intent: value };
+      if (extra.fileAssetId) payload.fileAssetId = extra.fileAssetId;
+      if (extra.wifiSsid) payload.wifiSsid = extra.wifiSsid;
+      if (extra.wifiPassword) payload.wifiPassword = extra.wifiPassword;
+      if (industry) payload.industry = industry;
+      if (usingExistingOrg && selectedEstablishmentId) payload.establishmentId = selectedEstablishmentId;
+      const res = await fetch("/api/setup/quick-start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || "Не удалось создать QR-код";
+        reportFormFailure(value, "server", msg, res.status);
+        return msg;
+      }
+      setResult({ ...data, intent: value });
+      trackEvent("setup.completed", {
+        intent: value,
+        qrCodeId: data.qrcode.id,
+        establishmentId: data.establishment?.id,
+      });
+      setQrImageUrl(
+        await qrPreviewDataUrl(scanUrlForCode(data.qrcode.code), {
+          qrStyleTemplateId: data.qrcode.qrStyleTemplateId,
+          qrStyleTemplates: data.qrcode.qrStyleTemplate ? [data.qrcode.qrStyleTemplate] : [],
+          isPro: paidFeatures,
+          size: 320,
+        }),
+      );
+      changeStep("success");
+      return null;
+    } catch (err) {
+      reportFormFailure(value, "network", err instanceof Error ? err.message : "unknown");
+      return "Ошибка соединения. Попробуйте ещё раз.";
+    } finally {
+      creatingRef.current = false;
+      setLoading(false);
+    }
   };
 
   const proceedWithIntent = (value: SetupIntent) => {
@@ -1273,6 +1362,10 @@ export default function SetupStartWizard({
     const isRedirect = result.intent === "redirect";
     const isMenu = result.intent === "menu";
     const isFormResult = result.intent === "form";
+    const isFile = result.intent === "file";
+    const isWifi = result.intent === "wifi";
+    /** «Просто QR» (ссылка, файл, Wi‑Fi): на финале — выбор красивого стиля, а не подсказки про проект. */
+    const isSimpleQr = isRedirect || isFile || isWifi;
     const projectId = result.establishment?.id;
     return (
       <SetupWizardShell>
@@ -1304,6 +1397,16 @@ export default function SetupStartWizard({
                     ? "При сканировании гости сразу перейдут по вашей ссылке"
                     : `При сканировании гости перейдут по вашей ссылке через короткий экран QrStars (${REDIRECT_INTERSTITIAL_SECONDS} сек.; на PRO — мгновенно)`}
                   {" "}— ссылку можно поменять в кабинете без перепечатки.
+                </>
+              ) : isFile ? (
+                <>
+                  QR-код открывает ваш файл — гость посмотрит или скачает его с телефона.
+                  {" "}Файл можно заменить в кабинете, а QR перепечатывать не придётся.
+                </>
+              ) : isWifi ? (
+                <>
+                  Гость наведёт камеру и подключится к Wi‑Fi без ввода пароля.
+                  {" "}Сменили пароль — поменяйте его в кабинете, QR останется тем же.
                 </>
               ) : isFormResult ? (
                 <>
@@ -1537,7 +1640,7 @@ export default function SetupStartWizard({
             </Card>
           )}
 
-          {isRedirect && !rerun && (
+          {isSimpleQr && !rerun && (
             <SetupDesignPicker
               scanUrl={scanUrl}
               onPick={(presetId) =>
@@ -1549,7 +1652,7 @@ export default function SetupStartWizard({
             />
           )}
 
-          {isFirstLaunch && !isRedirect && (
+          {isFirstLaunch && !isSimpleQr && (
             <div className="bg-amber-50/80 border border-amber-200/50 rounded-xl p-4 text-xs text-amber-950 leading-relaxed space-y-1">
               <p className="font-bold flex items-center gap-1 text-amber-900">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -1614,7 +1717,7 @@ export default function SetupStartWizard({
               )}
               <Button
                 size="lg"
-                variant={((isMenu || isFormResult) && projectId) || (isRedirect && !rerun) ? "outline" : undefined}
+                variant={((isMenu || isFormResult) && projectId) || (isSimpleQr && !rerun) ? "outline" : undefined}
                 className="w-full"
                 onClick={() =>
                   goNextStep(
@@ -1628,7 +1731,7 @@ export default function SetupStartWizard({
                 Перейти к QR-коду
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
-              {!isRedirect && !isReviews && !isMenu && !isFormResult && projectId && (
+              {!isSimpleQr && !isReviews && !isMenu && !isFormResult && projectId && (
                 <Button
                   size="lg"
                   variant="outline"
@@ -1864,7 +1967,7 @@ export default function SetupStartWizard({
               {usingExistingOrg
                 ? "Выберите сценарий работы для нового QR-кода. Вы сможете изменить его в любой момент."
                 : showQuickLink
-                  ? "Вставьте ссылку — и QR-код готов. Или выберите сценарий для бизнеса ниже."
+                  ? "Ссылка, файл или Wi‑Fi — и QR-код готов. Или выберите сценарий для бизнеса ниже."
                   : "Выберите основной сценарий. Мы создадим проект и сгенерируем QR-код. Настройки можно будет изменить позже."}
             </p>
           </div>
@@ -1907,64 +2010,13 @@ export default function SetupStartWizard({
           )}
 
           {showQuickLink && (
-            <section
-              className="mx-auto w-full max-w-2xl rounded-2xl border-2 border-emerald-300 bg-white p-5 shadow-lg shadow-emerald-100/70 sm:p-6"
-              aria-labelledby="quick-link-title"
-            >
-              <div className="mb-4 flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 text-emerald-700 ring-1 ring-emerald-200/60">
-                  <QrCode className="h-6 w-6" strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0">
-                  <h2 id="quick-link-title" className="text-lg font-bold text-slate-900 leading-snug">
-                    Просто QR-код на ссылку
-                  </h2>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    Сайт, соцсеть, видео, документ — ссылку можно поменять после печати
-                  </p>
-                </div>
-              </div>
-              <form onSubmit={startQuickLink} noValidate className="flex flex-col gap-2 sm:flex-row">
-                <label htmlFor="quick-link-url" className="sr-only">
-                  Ссылка
-                </label>
-                <input
-                  id="quick-link-url"
-                  type="text"
-                  inputMode="url"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  autoComplete="url"
-                  value={quickUrl}
-                  onChange={(e) => {
-                    setQuickUrl(e.target.value);
-                    if (quickError) setQuickError("");
-                  }}
-                  placeholder="https://example.com"
-                  aria-invalid={quickError ? true : undefined}
-                  aria-describedby={quickError ? "quick-link-error" : "quick-link-hint"}
-                  className={`h-12 min-w-0 flex-1 rounded-xl border bg-white px-4 text-base text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 ${
-                    quickError ? "border-red-400" : "border-slate-300"
-                  }`}
-                />
-                <Button type="submit" className="h-12 whitespace-nowrap px-6 text-base" disabled={loading}>
-                  {loading ? "Создаём…" : "Создать QR"}
-                  {!loading && <ArrowRight className="ml-2 h-4 w-4" />}
-                </Button>
-              </form>
-              {quickError ? (
-                <p id="quick-link-error" className="mt-2 text-sm text-red-600">
-                  {quickError}
-                </p>
-              ) : (
-                <p id="quick-link-hint" className="mt-2 text-xs leading-relaxed text-slate-500">
-                  {paidFeatures
-                    ? "Бесплатно. Цвета, логотип и форму кода настроите на следующем шаге."
-                    : `Бесплатно. Цвета, логотип и форму настроите дальше. На FREE гость ${REDIRECT_INTERSTITIAL_SECONDS} сек. видит экран QrStars перед переходом, в PRO — сразу.`}
-                </p>
-              )}
-            </section>
+            <SetupQuickCreate
+              loading={loading}
+              paidFeatures={paidFeatures}
+              onLink={startQuickLink}
+              onCreate={createQuick}
+              onInvalid={reportQuickInvalid}
+            />
           )}
 
           {showQuickLink && (
@@ -2221,7 +2273,7 @@ export default function SetupStartWizard({
                 </div>
                 <div>
                   <Input
-                    label="Телефон *"
+                    label="Телефон"
                     className="max-sm:text-base"
                     type="tel"
                     inputMode="tel"
@@ -2239,6 +2291,9 @@ export default function SetupStartWizard({
                     />
                     На этот номер есть WhatsApp
                   </label>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Не хотите показывать номер — оставьте пустым и укажите Telegram или MAX.
+                  </p>
                 </div>
                 <Input
                   label="Telegram (необязательно)"
