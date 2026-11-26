@@ -2272,6 +2272,7 @@ export default function SetupStartWizard({
                 <Input
                   label="Название проекта *"
                   className="max-sm:text-base"
+                  error={error === "Укажите название проекта" ? error : undefined}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Например: кафе «Ромашка»"
@@ -2605,6 +2606,14 @@ export default function SetupStartWizard({
                   ) : null}
                 </div>
               </details>
+            )}
+
+            {/* Дубль ошибки у кнопки: форма отзывов длинная, и на телефоне текст вверху не виден —
+                человек жал «Создать» 19 раз, не понимая, что не так (2026-11-25). */}
+            {error && (
+              <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                {error}
+              </p>
             )}
 
             <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
