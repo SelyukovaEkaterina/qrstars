@@ -28,7 +28,7 @@ import Link from "next/link";
 import {
   projectHomePath,
   projectPagePath,
-  projectQrNewPath,
+  projectQrCreatePath,
   projectQrPath,
   projectQrcodesPath,
   projectSettingsPath,
@@ -304,7 +304,7 @@ function EstablishmentsPageContent() {
             establishments={establishments.map((e) => ({ id: e.id, name: e.name }))}
             qrcodes={qrcodes}
             onCreateEstablishment={openCreate}
-            onCreateQr={(estId) => router.push(projectQrNewPath(estId))}
+            onCreateQr={(estId) => router.push(projectQrCreatePath(estId))}
             onLinkQr={(estId) =>
               router.push(`${projectQrcodesPath(estId)}?linkEst=${encodeURIComponent(estId)}`)
             }

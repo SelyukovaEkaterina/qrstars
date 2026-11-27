@@ -56,7 +56,9 @@ import {
   projectFormsPath,
   projectHomePath,
   projectPagePath,
+  projectQrNewPath,
   projectQrPath,
+  projectQrcodesPath,
 } from "@/lib/project-routes";
 import { MASTER_PROFESSION_SUGGESTIONS, maxHref, phoneDigits, telegramInputError } from "@/lib/business-card";
 import TaplinkImportPanel, {
@@ -390,6 +392,8 @@ interface SetupStartWizardProps {
   /** Имя и телефон с регистрации — подставляются в форму QR-визитки, чтобы не спрашивать дважды. */
   ownerName?: string;
   ownerPhone?: string;
+  /** «Новый QR» из проекта (`?project=`): проект выбран, мастер открывается на сценариях. */
+  initialProjectId?: string | null;
 }
 
 export default function SetupStartWizard({
@@ -400,6 +404,7 @@ export default function SetupStartWizard({
   initialRegistrationUtm = null,
   ownerName = "",
   ownerPhone = "",
+  initialProjectId = null,
 }: SetupStartWizardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -414,8 +419,12 @@ export default function SetupStartWizard({
     () => inferIndustryFromUtm(utmCampaign, utmContent, utmTerm),
     [utmCampaign, utmContent, utmTerm]
   );
-  const [industry, setIndustry] = useState<EstablishmentIndustry | null>(
-    inferredIndustry
+  const preselectedProject =
+    !rerun && initialProjectId
+      ? existingEstablishments.find((e) => e.id === initialProjectId) ?? null
+      : null;
+  const [industry, setIndustry] = useState<EstablishmentIndustry | null>(() =>
+    preselectedProject ? parseEstablishmentIndustry(preselectedProject.industry) : inferredIndustry
   );
   const utmContext = useMemo(() => {
     return parseSetupUtmContext(utmCampaign, utmContent);
@@ -468,14 +477,21 @@ export default function SetupStartWizard({
       !(existingEstablishments.length > 0 && !rerun)
   );
   const [step, setStepState] = useState<Step>(() => {
+    if (preselectedProject) return "intent";
     if (hasExistingOrgs) return "org";
     if (autoSelectedIntent === "landing" && !hasPaidFeatures && !rerun) return "intent";
     if (autoSelectedIntent) return "form";
     return "intent";
   });
-  const [orgMode, setOrgMode] = useState<"existing" | "new" | null>(null);
-  const [selectedEstablishmentId, setSelectedEstablishmentId] = useState<string | null>(null);
-  const [intent, setIntent] = useState<SetupIntent | null>(() => autoSelectedIntent);
+  const [orgMode, setOrgMode] = useState<"existing" | "new" | null>(() =>
+    preselectedProject ? "existing" : null
+  );
+  const [selectedEstablishmentId, setSelectedEstablishmentId] = useState<string | null>(
+    () => preselectedProject?.id ?? null
+  );
+  const [intent, setIntent] = useState<SetupIntent | null>(() =>
+    preselectedProject ? null : autoSelectedIntent
+  );
   const [formPresetId, setFormPresetId] = useState<string>("guest_survey");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1097,7 +1113,7 @@ export default function SetupStartWizard({
   };
 
   useEffect(() => {
-    if (!autoSelectedIntent || autoIntentHandled.current) return;
+    if (!autoSelectedIntent || autoIntentHandled.current || preselectedProject) return;
 
     // Авто-сценарий из URL/UTM: состояние (intent, шаг, paywall) задано при инициализации,
     // здесь только аналитика.
@@ -1109,7 +1125,7 @@ export default function SetupStartWizard({
         orgMode: "new",
       });
     }
-  }, [step, intent, autoSelectedIntent]);
+  }, [step, intent, autoSelectedIntent, preselectedProject]);
 
   const continueFromOrgStep = () => {
     if (!orgMode) return;
@@ -1940,8 +1956,11 @@ export default function SetupStartWizard({
   if (step === "intent") {
     // Реклама «генератор qr / qr по ссылке» приводит людей, которым нужен просто QR на ссылку:
     // половина уходила с экрана из шести бизнес-сценариев за 30 секунд. Им — поле ссылки сверху.
+    // Второй QR в своём проекте — тоже чаще всего «просто ссылка» (2026-11-28: в старой форме
+    // «Новый QR» ссылку вписывали в название, и получался QR «Сбор отзывов»).
     const showQuickLink =
-      !utmContext.hideRedirect && (utmContext.hint === null || utmContext.hint === "generator");
+      usingExistingOrg ||
+      (!utmContext.hideRedirect && (utmContext.hint === null || utmContext.hint === "generator"));
     const gridOptions = showQuickLink
       ? visibleIntentOptions.filter((o) => o.id !== "redirect")
       : visibleIntentOptions;
@@ -2085,14 +2104,35 @@ export default function SetupStartWizard({
                   : "Нет карточки на картах? Выберите прямую ссылку — она ведёт куда угодно: сайт, соцсеть, документ в облаке. «Умный сбор отзывов» работает со ссылкой на организацию в Яндекс.Картах или 2GIS."}
           </p>
 
+          {usingExistingOrg && selectedEstablishmentId && (
+            <p className="text-center text-sm text-slate-500">
+              Нужен QR на свою страницу проекта или с ручной настройкой?{" "}
+              <Link
+                href={projectQrNewPath(selectedEstablishmentId)}
+                className="font-medium text-indigo-600 hover:text-indigo-800"
+                onClick={() => trackEvent("setup.alternative_clicked", { from: "existing_project", to: "qr_editor" })}
+              >
+                Расширенная настройка
+              </Link>
+            </p>
+          )}
+
           {!rerun && (
             <p className="text-center text-sm text-slate-500">
               <button
                 type="button"
                 className="font-medium text-slate-600 underline-offset-2 hover:text-indigo-600 hover:underline"
-                onClick={() => leaveWizard(hasExistingOrgs ? "/dashboard" : "/dashboard/projects")}
+                onClick={() =>
+                  leaveWizard(
+                    preselectedProject
+                      ? projectQrcodesPath(preselectedProject.id)
+                      : hasExistingOrgs
+                        ? "/dashboard"
+                        : "/dashboard/projects",
+                  )
+                }
               >
-                Сначала осмотреться в кабинете
+                {preselectedProject ? "Вернуться к QR-кодам проекта" : "Сначала осмотреться в кабинете"}
               </button>
             </p>
           )}

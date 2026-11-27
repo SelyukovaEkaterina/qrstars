@@ -7,7 +7,7 @@ import { useLockedProjectId } from "@/components/dashboard/ProjectScope";
 import {
   UNASSIGNED_PROJECT_ID,
   isUnassignedProjectId,
-  projectQrNewPath,
+  projectQrCreatePath,
   projectQrPath,
 } from "@/lib/project-routes";
 import { MODE_LABELS, type QRMode } from "@/lib/qr-routing";
@@ -267,7 +267,7 @@ function QRCodesPageContent() {
     // ?est= — создать QR для проекта
     const est = searchParams.get("est");
     if (est) {
-      router.replace(projectQrNewPath(est));
+      router.replace(projectQrCreatePath(est));
       return;
     }
     const createEst = searchParams.get("createEst") === "1";
@@ -385,7 +385,7 @@ function QRCodesPageContent() {
   const openCreateQr = (establishmentId: string) => {
     setError("");
     router.push(
-      establishmentId ? projectQrNewPath(establishmentId) : "/dashboard/projects",
+      establishmentId ? projectQrCreatePath(establishmentId) : "/dashboard/projects",
     );
   };
 
@@ -402,7 +402,7 @@ function QRCodesPageContent() {
   const canCreateQr = Boolean(lockedEstId) || !lockedProjectId;
   const goCreateQr = () => {
     setError("");
-    router.push(lockedEstId ? projectQrNewPath(lockedEstId) : "/dashboard/projects");
+    router.push(lockedEstId ? projectQrCreatePath(lockedEstId) : "/dashboard/projects");
   };
 
   const modeBadgeVariant = (mode: QRMode) =>

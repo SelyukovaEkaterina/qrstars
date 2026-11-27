@@ -13,7 +13,7 @@ import {
   micrositePublicUrl,
   projectInboxPath,
   projectPagePath,
-  projectQrNewPath,
+  projectQrCreatePath,
   projectQrcodesPath,
   projectSettingsPath,
   projectStatsPath,
@@ -144,7 +144,7 @@ export default async function ProjectHomePage({
                 </a>
               )}
               <Link
-                href={projectQrNewPath(projectId)}
+                href={projectQrCreatePath(projectId)}
                 className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
               >
                 <Plus className="h-4 w-4" />
@@ -159,7 +159,7 @@ export default async function ProjectHomePage({
               <ul className="mt-2 space-y-1 text-sm text-amber-900">
                 {missingQr && (
                   <li>
-                    <Link href={projectQrNewPath(projectId)} className="underline">
+                    <Link href={projectQrCreatePath(projectId)} className="underline">
                       Создайте первый QR-код
                     </Link>{" "}
                     — для стола, слайда или бейджа.

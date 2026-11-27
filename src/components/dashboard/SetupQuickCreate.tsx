@@ -42,6 +42,8 @@ export default function SetupQuickCreate({
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
   const [uploading, setUploading] = useState(false);
+  /** Файл больше лимита — предлагаем Яндекс Диск (2026-11-28: так уходили видео с телефона). */
+  const [tooBig, setTooBig] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = loading || uploading;
 
@@ -49,6 +51,7 @@ export default function SetupQuickCreate({
     setMode(next);
     setError("");
     setNotice(message);
+    setTooBig(false);
   };
 
   const submitLink = (e: React.FormEvent) => {
@@ -89,8 +92,12 @@ export default function SetupQuickCreate({
 
   const uploadFile = async (file: File) => {
     setError("");
+    setTooBig(false);
     if (file.size > FILE_MAX_MB * 1024 * 1024) {
-      setError(`Файл больше ${FILE_MAX_MB} МБ. Сожмите его или загрузите в облако и вставьте ссылку.`);
+      setTooBig(true);
+      setError(
+        `Файл больше ${FILE_MAX_MB} МБ. Загрузите его на Яндекс Диск, нажмите «Поделиться» → «Скопировать ссылку» и сделайте QR на эту ссылку. Видео Диск откроет прямо в браузере.`,
+      );
       onInvalid("quick_file_too_big", file.name, "file");
       return;
     }
@@ -294,9 +301,32 @@ export default function SetupQuickCreate({
 
       <div id="quick-link-status" className="mt-2" aria-live="polite">
         {error ? (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
+          <>
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+            {tooBig && mode === "file" && (
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <a
+                  href="https://disk.yandex.ru/client/disk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-emerald-400 hover:text-emerald-800"
+                >
+                  Открыть Яндекс Диск
+                </a>
+                <button
+                  type="button"
+                  onClick={() =>
+                    switchMode("link", "Вставьте ссылку из Яндекс Диска — QR будет вести на файл.")
+                  }
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  Вставить ссылку
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <p className="text-xs leading-relaxed text-slate-500">
             {mode === "link"

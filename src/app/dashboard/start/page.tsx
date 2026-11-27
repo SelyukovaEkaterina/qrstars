@@ -17,12 +17,12 @@ import {
 export default async function SetupStartPage({
   searchParams,
 }: {
-  searchParams: Promise<{ rerun?: string }>;
+  searchParams: Promise<{ rerun?: string; project?: string }>;
 }) {
   const session = await getServerSession(authOptions);
   if (!session?.user) redirect("/login");
 
-  const { rerun } = await searchParams;
+  const { rerun, project } = await searchParams;
   const isRerun = rerun === "1" || rerun === "true";
   const userId = (session.user as Record<string, unknown>).id as string;
 
@@ -53,12 +53,16 @@ export default async function SetupStartPage({
   const plan = effectivePlan(subscription);
   const canAddNewEstablishment = canAddEstablishment(plan, ownedCount);
   const paid = hasPaidFeatures(plan);
+  // «Новый QR» из проекта: сразу этот проект (только свой или с доступом).
+  const initialProjectId =
+    !isRerun && project && establishments.some((e) => e.id === project) ? project : null;
   const initialRegistrationUtm = parseRegistrationUtm(userRow?.registrationUtm) as RegistrationUtm | null;
 
   return (
     <SetupStartWizard
       rerun={isRerun}
       existingEstablishments={establishments}
+      initialProjectId={initialProjectId}
       canAddNewEstablishment={canAddNewEstablishment}
       hasPaidFeatures={paid}
       initialRegistrationUtm={initialRegistrationUtm}

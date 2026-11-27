@@ -69,8 +69,21 @@ export function projectQrPath(projectId: string, qrId: string): string {
   return `/dashboard/projects/${projectId}/qrcodes/${qrId}`;
 }
 
+/** Расширенная форма создания QR (свой раздел, конкретная форма, отзывы, визитка). */
 export function projectQrNewPath(projectId: string): string {
   return projectQrPath(projectId, "new");
+}
+
+/** Параметр мастера `/dashboard/start`: сразу выбрать этот проект. */
+export const SETUP_PROJECT_PARAM = "project";
+
+/**
+ * «Новый QR» в проекте — тот же мастер, что при регистрации (блок «Просто QR» + сценарии).
+ * Старая форма открывалась в «Сборе отзывов», и ссылку вписывали в название (2026-11-28).
+ */
+export function projectQrCreatePath(projectId: string): string {
+  if (isUnassignedProjectId(projectId)) return projectQrNewPath(projectId);
+  return `/dashboard/start?${SETUP_PROJECT_PARAM}=${encodeURIComponent(projectId)}`;
 }
 
 export function projectInboxPath(projectId: string, tab?: "reviews" | "submissions"): string {

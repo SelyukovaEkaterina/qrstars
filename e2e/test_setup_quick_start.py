@@ -890,3 +890,57 @@ def test_quick_start_card_without_phone_needs_messenger(base_url):
     scan = session.get(f"{base_url}/q/{r2.json()['qrcode']['code']}")
     assert scan.status_code == 200
     assert "anna_nails" in scan.text
+
+
+def _user_with_redirect_project(base_url, prefix):
+    email = unique_email(prefix)
+    password = "secure123"
+    req_lib.post(
+        f"{base_url}/api/auth/register",
+        json={"email": email, "password": password, "consentPd": True},
+    )
+    session = req_lib.Session()
+    login(session, base_url, email, password)
+    first = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={"intent": "redirect", "redirectUrl": "https://example.com/first"},
+    )
+    assert first.status_code == 200, first.text
+    return session, first.json()["establishment"]["id"]
+
+
+def test_new_qr_wizard_preselects_own_project(base_url):
+    """«Новый QR» из проекта ведёт в мастер `?project=`: проект выбран, сверху — «Просто QR»."""
+    session, est_id = _user_with_redirect_project(base_url, "qs-wiz")
+    page = session.get(f"{base_url}/dashboard/start", params={"project": est_id})
+    assert page.status_code == 200
+    assert "Какой QR-код нужен для" in page.text
+    assert "Просто QR-код" in page.text
+    assert "Расширенная настройка" in page.text
+    assert "Для какого проекта создаём QR-код?" not in page.text
+
+    # Чужой проект не подставляется — обычный шаг выбора проекта.
+    other, _ = _user_with_redirect_project(base_url, "qs-wiz-other")
+    foreign = other.get(f"{base_url}/dashboard/start", params={"project": est_id})
+    assert foreign.status_code == 200
+    assert "Для какого проекта создаём QR-код?" in foreign.text
+    assert "Какой QR-код нужен для" not in foreign.text
+
+
+def test_quick_start_redirect_into_existing_project(base_url):
+    """Второй QR на ссылку из мастера ложится в тот же проект и остаётся REDIRECT."""
+    session, est_id = _user_with_redirect_project(base_url, "qs-wiz2")
+    second = session.post(
+        f"{base_url}/api/setup/quick-start",
+        json={
+            "intent": "redirect",
+            "establishmentId": est_id,
+            "redirectUrl": "https://example.com/second",
+        },
+    )
+    assert second.status_code == 200, second.text
+    data = second.json()
+    assert data["establishment"]["id"] == est_id
+    assert data["qrcode"]["mode"] == "REDIRECT"
+    ests = session.get(f"{base_url}/api/establishments").json()["establishments"]
+    assert len(ests) == 1

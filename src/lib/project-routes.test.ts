@@ -7,6 +7,7 @@ import {
   parseProjectIdFromPath,
   projectInboxPath,
   projectPagePath,
+  projectQrCreatePath,
   projectQrNewPath,
   projectQrPath,
   projectQrcodesPath,
@@ -23,6 +24,11 @@ describe("project routes", () => {
     assert.equal(projectPagePath("p1", "tab=review"), "/dashboard/projects/p1/page?tab=review");
     assert.equal(projectQrPath("p1", "qr9"), "/dashboard/projects/p1/qrcodes/qr9");
     assert.equal(projectQrNewPath("p1"), "/dashboard/projects/p1/qrcodes/new");
+    assert.equal(projectQrCreatePath("p1"), "/dashboard/start?project=p1");
+    assert.equal(
+      projectQrCreatePath(UNASSIGNED_PROJECT_ID),
+      "/dashboard/projects/unassigned/qrcodes/new",
+    );
     assert.equal(projectQrcodesPath(UNASSIGNED_PROJECT_ID), "/dashboard/projects/unassigned/qrcodes");
     assert.equal(projectInboxPath("p1", "submissions"), "/dashboard/projects/p1/inbox?tab=submissions");
     assert.equal(projectSectionPath("p1", "settings"), "/dashboard/projects/p1/settings");
