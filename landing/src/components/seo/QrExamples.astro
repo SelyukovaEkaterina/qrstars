@@ -16,25 +16,39 @@ interface Props {
 const { title = 'Примеры QR-кодов', seed = '' } = Astro.props;
 
 /** Те же картинки, что в `QrGallery.astro` (размеры — для width/height). */
-const GALLERY: { id: string; w: number; h: number }[] = [
-  { id: 'art-heart', w: 640, h: 596 },
-  { id: 'food-coffee', w: 640, h: 542 },
-  { id: 'art-liquid', w: 640, h: 640 },
-  { id: 'master-handyman', w: 640, h: 614 },
-  { id: 'art-diamond', w: 640, h: 640 },
-  { id: 'beauty-salon', w: 640, h: 561 },
-  { id: 'art-cat', w: 640, h: 627 },
-  { id: 'med-clinic', w: 640, h: 640 },
-  { id: 'art-print', w: 640, h: 640 },
-  { id: 'auto-taxi', w: 640, h: 405 },
-  { id: 'art-cloud', w: 640, h: 483 },
-  { id: 'med-vet', w: 640, h: 632 },
+const SIZES: Record<string, [number, number]> = {
+  'art-heart': [640, 596],
+  'art-liquid': [640, 640],
+  'art-diamond': [640, 640],
+  'art-cat': [640, 627],
+  'art-print': [640, 640],
+  'art-cloud': [640, 483],
+  'food-coffee': [640, 542],
+  'master-handyman': [640, 614],
+  'beauty-salon': [640, 561],
+  'med-clinic': [640, 640],
+  'auto-taxi': [640, 405],
+  'med-vet': [640, 632],
+};
+
+/** Универсальные стили — подходят любой теме. */
+const ART = ['art-heart', 'art-liquid', 'art-diamond', 'art-cat', 'art-print', 'art-cloud'];
+
+/** Отраслевой код первым — только на странице своей отрасли. */
+const INDUSTRY: [RegExp, string][] = [
+  [/restoran|menyu|kafe|kofe/, 'food-coffee'],
+  [/salona|krasot|beauty/, 'beauty-salon'],
+  [/stomatolog|klinik|med/, 'med-clinic'],
+  [/avtoservis|taksi|auto/, 'auto-taxi'],
+  [/mastera|vizitk/, 'master-handyman'],
 ];
 
 let hash = 0;
 for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-const start = hash % GALLERY.length;
-const picked = [0, 4, 8].map((step) => GALLERY[(start + step) % GALLERY.length]);
+const industryId = INDUSTRY.find(([re]) => re.test(seed))?.[1];
+const rotated = ART.map((_, i) => ART[(hash + i * 2) % ART.length]);
+const ids = [...new Set([...(industryId ? [industryId] : []), ...rotated])].slice(0, 3);
+const picked = ids.map((id) => ({ id, w: SIZES[id][0], h: SIZES[id][1] }));
 
 const items = picked.map((g) => {
   const preset = ART_PRESETS.find((p) => p.id === g.id);
