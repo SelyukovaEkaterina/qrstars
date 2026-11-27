@@ -188,7 +188,7 @@ const faqPageSchema = d.faq && d.faq.length > 0 ? {
 
   <HowItWorks steps={d.howItWorks ?? defaultSteps} />
   <ForWhom industries={d.forWhom ?? defaultIndustries} />
-  {!d.demoScanUrl && <QrExamples />}
+  {!d.demoScanUrl && <QrExamples seed={entry.slug} />}
   <Faq items={d.faq} />
   {d.related && <RelatedPages links={d.related} />}
   <SeoCta ctaText={d.ctaText} ctaHref={ctaHref} ctaGoal={isAppUrl(ctaHref) ? 'bottom_cta' : ctaGoal} ctaExternal={ctaExternal} />
