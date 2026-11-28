@@ -23,6 +23,7 @@ import {
   Send,
   MessageCircle,
   RussianRuble,
+  Zap,
   Star,
   Maximize2,
   Info,
@@ -111,6 +112,7 @@ const CONTENT_TABS: { id: QRContentType; label: string; icon: React.ReactNode }[
   { id: "wifi", label: "Wi‑Fi", icon: <Wifi size={15} /> },
   { id: "telegram", label: "Telegram", icon: <Send size={15} /> },
   { id: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={15} /> },
+  { id: "sbp", label: "СБП", icon: <Zap size={15} /> },
   { id: "pay", label: "Оплата", icon: <RussianRuble size={15} /> },
   { id: "maps", label: "Карты", icon: <Star size={15} /> },
   { id: "text", label: "Текст", icon: <Type size={15} /> },
@@ -164,6 +166,9 @@ const CONTENT_FIELDS: Record<QRContentType, FieldDef[]> = {
     { id: "input-pay-sum", label: "Сумма, ₽ (необязательно)", placeholder: "1500", inputMode: "decimal", half: true },
     { id: "input-pay-purpose", label: "Назначение платежа (необязательно)", placeholder: "Оплата по счёту №15" },
   ],
+  sbp: [
+    { id: "input-sbp", label: "Ссылка на оплату из банка", placeholder: "https://qr.nspk.ru/AS1A…", inputMode: "url", mono: true },
+  ],
   maps: [
     { id: "input-maps", label: "Ссылка на карточку в Яндекс Картах или 2ГИС", placeholder: "https://yandex.ru/maps/org/…", inputMode: "url", type: "url" },
   ],
@@ -190,7 +195,8 @@ const CONTENT_FIELDS: Record<QRContentType, FieldDef[]> = {
 
 const CONTENT_HINTS: Partial<Record<QRContentType, string>> = {
   telegram: "Подойдёт профиль, канал, группа или бот.",
-  pay: "Формат ГОСТ Р 56042: Сбербанк, Т‑Банк, ВТБ, Альфа-Банк откроют перевод с заполненными реквизитами. Это не QR СБП — его выдаёт банк.",
+  pay: "Формат ГОСТ Р 56042: Сбербанк, Т‑Банк, ВТБ, Альфа-Банк откроют перевод с заполненными реквизитами. Это не QR СБП — для него вкладка «СБП».",
+  sbp: "QR СБП выдаёт банк (кабинет эквайринга, «Мой налог»). Вставьте ссылку из него — код перерисуется в вашем стиле, деньги идут туда же. Для таблички нужен многоразовый QR.",
   maps: "Статический код просто откроет карточку. Чтобы жалобы 1–3★ приходили вам, а не на карты, используйте динамический QR в режиме «Сбор отзывов».",
 };
 
@@ -199,6 +205,7 @@ const MOCK_CAPTIONS: Partial<Record<QRContentType, string>> = {
   telegram: "Мы в Telegram",
   whatsapp: "Напишите в WhatsApp",
   pay: "Оплата по QR",
+  sbp: "Оплата по СБП",
   maps: "Оцените нас",
   vcard: "Сохраните контакт",
 };

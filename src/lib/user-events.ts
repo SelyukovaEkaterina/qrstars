@@ -34,6 +34,8 @@ export const DASH_CLIENT_EVENTS = [
   "dash.checkout_clicked",
   /** «Приведи друга»: скопирована ссылка или нажато «Поделиться». props.place, via (copy | telegram | whatsapp | share). */
   "dash.referral_link_shared",
+  /** Создана страница из блоков: props.template (program | speakers | poll | faq | blank), from (pages | microsite). */
+  "dash.blocks_page_created",
 ] as const;
 
 export type DashClientEvent = (typeof DASH_CLIENT_EVENTS)[number];

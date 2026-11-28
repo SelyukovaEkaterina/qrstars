@@ -280,7 +280,10 @@ function buildScanInclude(mode: string): any {
     case "CUSTOM_SECTION":
       return {
         customPage: { include: { fileAsset: true } },
-        establishment: { include: estCommonInclude },
+        // Страница из блоков: формы проекта нужны блокам «Форма» и «Голосование».
+        establishment: {
+          include: { ...estCommonInclude, forms: { include: { fields: { orderBy: { order: "asc" as const } } } } },
+        },
       };
     case "TIPS":
       return {
@@ -805,6 +808,20 @@ async function renderScanPage({ params, searchParams }: ScanPageProps) {
         <FileDownloadView
           file={JSON.parse(JSON.stringify(cp.fileAsset))}
           establishmentName={est.name}
+          {...brandProps}
+        />
+      );
+    }
+    if (cp.type === "BLOCKS") {
+      const BlocksPageView = (await import("@/components/scan/BlocksPageView")).default;
+      const estForms = (est as { forms?: unknown[] }).forms ?? [];
+      return (
+        <BlocksPageView
+          title={cp.title}
+          content={cp.content}
+          forms={JSON.parse(JSON.stringify(estForms))}
+          qrCodeId={qrCode.id}
+          pdConsent={pdConsent}
           {...brandProps}
         />
       );

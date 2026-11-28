@@ -124,7 +124,7 @@ export async function POST(request: Request) {
     return withCorsHeaders(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
   const body = await request.json();
-  const { code: bodyCode, establishmentId, label, redirectUrl, mode, formId } = body;
+  const { code: bodyCode, establishmentId, label, redirectUrl, mode, formId, customSectionId } = body;
 
   let code: string | undefined;
   if (bodyCode?.trim()) {
@@ -210,6 +210,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: LINKED_CONTENT_NOT_FOUND.form }, { status: 404 });
     }
     createData.form = { connect: { id: formId } };
+  }
+  // QR сразу на свой раздел (страница из блоков в «Страницах» проекта) — тот же доступ, что в PUT.
+  if (typeof customSectionId === "string" && customSectionId) {
+    if (!(await canLinkContent("customPage", customSectionId, { userId }))) {
+      return NextResponse.json({ error: LINKED_CONTENT_NOT_FOUND.customPage }, { status: 404 });
+    }
+    createData.customPage = { connect: { id: customSectionId } };
   }
 
   const qrcode = await prisma.qRCode.create({

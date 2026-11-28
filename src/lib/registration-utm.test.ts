@@ -6,8 +6,7 @@ import {
   readOAuthRegistrationAttribution,
   REGISTRATION_REF_COOKIE,
   REGISTRATION_UTM_COOKIE,
-  readRegistrationStartPath,
-} from "./registration-utm";
+  readRegistrationStartPath, buildDashboardStartUrl } from "./registration-utm";
 
 describe("parseRegistrationUtmCookie", () => {
   const utm = { utm_source: "qrstars", utm_campaign: "reviews_landing", utm_content: "2gis" };
@@ -88,5 +87,15 @@ describe("readRegistrationStartPath", () => {
     assert.equal(readRegistrationStartPath("//evil.example/dashboard/start"), null);
     assert.equal(readRegistrationStartPath("/dashboard/settings"), null);
     assert.equal(readRegistrationStartPath(undefined), null);
+  });
+});
+
+describe("buildDashboardStartUrl", () => {
+  it("passes intent and a safe form preset through to the wizard", () => {
+    const url = buildDashboardStartUrl(new URLSearchParams("intent=form&preset=event_registration"));
+    assert.ok(url.includes("intent=form"));
+    assert.ok(url.includes("preset=event_registration"));
+    const bad = buildDashboardStartUrl(new URLSearchParams("intent=form&preset=%3Cscript%3E"));
+    assert.ok(!bad.includes("preset="));
   });
 });

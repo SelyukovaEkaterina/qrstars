@@ -64,6 +64,8 @@ const seoCollection = defineCollection({
     animatedQrPromo: z.boolean().optional(),
     /** Мини-генератор vCard в первом экране (`VcardQrTool`). */
     vcardTool: z.boolean().optional(),
+    /** «Красивый QR для СБП» в первом экране (`SbpQrTool`): загрузка QR из банка или ссылки. */
+    sbpTool: z.boolean().optional(),
     /** Блок цен FREE / PRO / «Сеть» после первого экрана (суммы — из plans.ts). */
     prices: z
       .object({ title: z.string().optional(), free: z.array(z.string()), pro: z.array(z.string()) })

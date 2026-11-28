@@ -169,6 +169,9 @@ export function buildDashboardStartUrl(searchParams: URLSearchParams): string {
   if (taplinkSlug) params.set("taplink", taplinkSlug);
   const plan = parseRequestedPlanParam(searchParams.get("plan"));
   if (plan) params.set("plan", plan.toLowerCase());
+  // Шаблон анкеты (`?intent=form&preset=event_registration`) — со страницы «Регистрация на мероприятие».
+  const preset = searchParams.get("preset")?.trim();
+  if (preset && /^[a-z_]{1,40}$/.test(preset)) params.set("preset", preset);
   const qs = params.toString();
   return qs ? `/dashboard/start?${qs}` : "/dashboard/start";
 }
@@ -193,6 +196,12 @@ export function resolveRegistrationSubtitle(searchParams: URLSearchParams): stri
   }
   if (intent === "landing") {
     return "Соберите микросайт заведения на одном QR";
+  }
+  if (intent === "event") {
+    return "Соберите страницу мероприятия с регистрацией гостей";
+  }
+  if (intent === "form" && searchParams.get("preset") === "event_registration") {
+    return "Регистрация на мероприятие по QR-коду — бесплатно";
   }
   if (intent === "card" || intent === "business_card" || intent === "vizitka") {
     return "Создайте QR-визитку за минуту — бесплатно";

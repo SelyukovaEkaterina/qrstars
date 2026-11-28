@@ -12,6 +12,7 @@ import {
 } from "@/lib/form-config";
 import { formQuotaForOwner, isLimitExemptPreset } from "@/lib/form-limits";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
+import { PAGE_POLL_FORM_PRESET } from "@/lib/page-blocks-server";
 import { FORM_FREE_MONTHLY_SUBMISSIONS } from "@/lib/plans";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -99,8 +100,13 @@ export async function POST(request: Request, context: RouteContext) {
 
   const userAgent = request.headers.get("user-agent")?.slice(0, 300) ?? null;
 
+  // Голос на странице микросайта: без уведомлений владельцу (сотня голосов — сотня сообщений)
+  // и сразу прочитан — итоги владелец видит в редакторе страницы.
+  const isPollVote = form.preset === PAGE_POLL_FORM_PRESET;
+
   const submission = await prisma.formSubmission.create({
     data: {
+      ...(isPollVote ? { isRead: true } : {}),
       form: { connect: { id } },
       ...(resolvedQrId ? { qrCode: { connect: { id: resolvedQrId } } } : {}),
       values: cleaned as Record<string, never>,
@@ -109,6 +115,10 @@ export async function POST(request: Request, context: RouteContext) {
       ...(contactFilled ? { pdConsentAt: new Date(), pdConsentIp: guestIp } : {}),
     },
   });
+
+  if (isPollVote) {
+    return NextResponse.json({ ok: true, submissionId: submission.id, successMessage: form.successMessage });
+  }
 
   const est = form.establishment;
   const owner = est.user;

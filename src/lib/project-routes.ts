@@ -55,6 +55,12 @@ export function projectCardPath(projectId: string): string {
   return `/dashboard/projects/${projectId}/card`;
 }
 
+/** Страницы из блоков проекта; `pageId` — сразу открыть редактор этой страницы. */
+export function projectPagesPath(projectId: string, pageId?: string): string {
+  const path = `/dashboard/projects/${projectId}/pages`;
+  return pageId ? `${path}?page=${encodeURIComponent(pageId)}` : path;
+}
+
 /** Формы и анкеты проекта; `formId` — сразу открыть редактор этой формы. */
 export function projectFormsPath(projectId: string, formId?: string): string {
   const path = `/dashboard/projects/${projectId}/forms`;

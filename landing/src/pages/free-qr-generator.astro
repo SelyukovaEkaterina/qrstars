@@ -1,13 +1,15 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import UxCheckPromo from '../components/UxCheckPromo.astro';
-import { generatorRegisterUrl, reviewsRegisterUrl, withPlan } from '../lib/utm';
+import { generatorRegisterUrl, registerUrl, reviewsRegisterUrl, withPlan } from '../lib/utm';
 import { PLAN_PRICING } from '../../../src/lib/plans';
 import { QR_ANIMATIONS } from '../../../src/lib/qr-engine/animate';
 
 const APP_URL_REGISTER = generatorRegisterUrl('free-qr-generator', Astro.url.searchParams);
 const REVIEWS_PIVOT_URL = reviewsRegisterUrl('free-qr-generator-pivot', Astro.url.searchParams);
 const REVIEWS_MAPS_URL = reviewsRegisterUrl('free-qr-generator-maps', Astro.url.searchParams);
+// СБП: динамический QR с той же ссылкой банка — табличку не перепечатывать, если банк выдаст новый код.
+const SBP_DYNAMIC_URL = registerUrl('free-qr-generator-sbp', Astro.url.searchParams, { campaign: 'sbp_qr', intent: 'redirect' });
 const ANIM_PRO_URL = withPlan(generatorRegisterUrl('free-qr-generator-animation', Astro.url.searchParams), 'pro');
 const PRO_FROM = `${PLAN_PRICING.PRO.yearlyRub.toLocaleString('ru-RU')} ₽`;
 // Пробного периода нет: кнопка ведёт на регистрацию с выбранным PRO
@@ -66,6 +68,7 @@ const QR_TABS = [
   { type: 'wifi', icon: 'fa-solid fa-wifi', label: 'Wi‑Fi' },
   { type: 'telegram', icon: 'fa-brands fa-telegram', label: 'Telegram' },
   { type: 'whatsapp', icon: 'fa-brands fa-whatsapp', label: 'WhatsApp' },
+  { type: 'sbp', icon: 'fa-solid fa-bolt', label: 'СБП' },
   { type: 'pay', icon: 'fa-solid fa-ruble-sign', label: 'Оплата' },
   { type: 'maps', icon: 'fa-solid fa-star', label: 'Карты' },
   { type: 'text', icon: 'fa-solid fa-font', label: 'Текст' },
@@ -201,9 +204,39 @@ const QR_TABS = [
                                 </div>
                                 <p class="mt-3 text-xs text-slate-500 leading-relaxed">
                                     <i class="fa-solid fa-circle-info text-primary/70 mr-1"></i>
-                                    Формат ГОСТ Р 56042: Сбербанк, Т‑Банк, ВТБ, Альфа-Банк и другие приложения откроют перевод с заполненными реквизитами. Это не QR СБП — его выдаёт банк при подключении эквайринга.
+                                    Формат ГОСТ Р 56042: Сбербанк, Т‑Банк, ВТБ, Альфа-Банк и другие приложения откроют перевод с заполненными реквизитами. Это не QR СБП — для него есть вкладка <button type="button" data-goto-type="sbp" class="text-primary font-semibold hover:underline">«СБП»</button>.
+                                </p>
+                                <button type="button" data-qr-decode class="mt-3 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-800 hover:border-primary hover:text-primary transition">
+                                    <i class="fa-solid fa-image"></i>Заполнить с картинки QR-кода
+                                </button>
+                            </div>
+
+                            <div id="form-sbp" class="qr-form hidden">
+                                <div class="rounded-2xl border border-dashed border-primary/40 bg-white p-4 sm:p-5 text-center">
+                                    <p class="text-sm font-semibold text-slate-900">Загрузите QR из банка — сделаем его красивым</p>
+                                    <p class="mt-1 text-xs text-slate-500">Скриншот из приложения, картинка из кабинета эквайринга или «Мой налог». Файл не уходит на сервер — код читается прямо в браузере.</p>
+                                    <button type="button" data-qr-decode class="mt-3 inline-flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-indigo-700 transition">
+                                        <i class="fa-solid fa-upload"></i>Загрузить картинку QR
+                                    </button>
+                                </div>
+                                <label for="input-sbp" class="block text-sm font-semibold text-slate-700 mt-4 mb-2">…или вставьте ссылку на оплату</label>
+                                <input type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" id="input-sbp" placeholder="https://qr.nspk.ru/AS1A…" class="ym-disable-keys ym-hide-content qr-input font-mono text-sm" />
+                                <div class="mt-3 flex flex-wrap items-center gap-2">
+                                    <button type="button" id="sbp-frame-btn" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-800 hover:border-primary hover:text-primary transition">
+                                        <i class="fa-solid fa-vector-square"></i>Подпись «ОПЛАТА ПО СБП»
+                                    </button>
+                                </div>
+                                <p class="mt-3 text-xs text-slate-500 leading-relaxed">
+                                    <i class="fa-solid fa-circle-info text-primary/70 mr-1"></i>
+                                    Сам QR СБП выдаёт банк: в кабинете эквайринга («Плати QR» Сбера, СБП Т‑Банка, Точки, Альфы) или в приложении «Мой налог» у самозанятых. Мы перерисовываем его в вашем стиле — деньги идут туда же. Для таблички на кассу нужен <b>многоразовый</b> QR: одноразовый с суммой перестаёт работать после оплаты.
+                                </p>
+                                <p class="mt-2 text-xs text-slate-500 leading-relaxed">
+                                    <i class="fa-solid fa-arrows-rotate text-primary/70 mr-1"></i>
+                                    Банк может выдать новый QR при смене тарифа или счёта — и табличку придётся перепечатать.
+                                    <a href={SBP_DYNAMIC_URL} data-goal="qr_dynamic_cta" data-goal-params='{"source":"sbp_hint"}' class="text-primary font-semibold hover:underline">Сделайте динамический QR бесплатно</a> — ссылку банка поменяете в кабинете, а напечатанный код останется прежним.
                                 </p>
                             </div>
+                            <input type="file" id="input-qr-decode" accept="image/*" class="hidden" />
 
                             <div id="form-maps" class="qr-form hidden">
                                 <label for="input-maps" class="block text-sm font-semibold text-slate-700 mb-2">Ссылка на карточку в Яндекс Картах или 2ГИС</label>
@@ -1690,6 +1723,8 @@ const QR_TABS = [
     // Общий движок с кабинетом: отрисовка, SVG, палитры, проверка данных и сканируемости.
     import {
         buildPayload,
+        decodeQrFromImage,
+        routeDecodedQr,
         checkScanLevel as checkQrScanLevel,
         computeLayout,
         drawQr,
@@ -1888,6 +1923,7 @@ const QR_TABS = [
         whatsapp: 'Напишите в WhatsApp',
         pay: 'Оплата по QR',
         maps: 'Оцените нас',
+        sbp: 'Оплата по СБП',
     };
 
     // ── DOM refs ──────────────────────────────────────────
@@ -2396,6 +2432,62 @@ const QR_TABS = [
         switchTab(tab.dataset.type as QrType);
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     }));
+
+    // ── QR с картинки (СБП из банка, квитанция) ──────────
+    // Картинка читается jsQR в браузере и никуда не отправляется.
+    const decodeInput = input('input-qr-decode');
+    document.querySelectorAll<HTMLElement>('[data-qr-decode]').forEach(btn =>
+        btn.addEventListener('click', () => decodeInput.click()));
+    document.querySelectorAll<HTMLElement>('[data-goto-type]').forEach(btn =>
+        btn.addEventListener('click', () => switchTab(btn.dataset.gotoType as QrType)));
+
+    function loadImageFile(file: File): Promise<HTMLImageElement> {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+            img.src = url;
+        });
+    }
+
+    decodeInput.addEventListener('change', async () => {
+        const file = decodeInput.files?.[0];
+        decodeInput.value = '';
+        if (!file) return;
+        let data: string | null = null;
+        try {
+            data = decodeQrFromImage(await loadImageFile(file), jsQR);
+        } catch {
+            data = null;
+        }
+        if (!data) {
+            goal(METRIKA_GOALS.qrDecode, { result: 'none', from: state.type });
+            showInputMessage('error', 'Не нашли QR-код на картинке. Обрежьте скриншот поближе к коду или сфотографируйте его ровно, без бликов.');
+            return;
+        }
+        const target = routeDecodedQr(data);
+        goal(METRIKA_GOALS.qrDecode, { result: target.type, from: state.type });
+        userEditedData = true;
+        if (target.type === 'pay') {
+            for (const [id, value] of Object.entries(target.fields)) input(id).value = value;
+        } else {
+            const field = { sbp: 'input-sbp', url: 'input-url', text: 'input-text' }[target.type];
+            input(field).value = target.value;
+        }
+        if (state.type === target.type) scheduleUpdate();
+        else switchTab(target.type);
+    });
+
+    // Подпись «ОПЛАТА ПО СБП» — рамкой движка, её же видно в превью, PNG и SVG.
+    $('sbp-frame-btn').addEventListener('click', () => {
+        state.frame = true;
+        state.frameText = 'ОПЛАТА ПО СБП';
+        designTouched = true;
+        syncUiFromState();
+        goal(METRIKA_GOALS.qrSbpFrame);
+        scheduleUpdate();
+    });
 
     // ── Style controls ────────────────────────────────────
     styleBtns.forEach(btn => btn.addEventListener('click', () => {
@@ -3092,6 +3184,7 @@ const QR_TABS = [
         whatsapp: [['wph', 'input-wa-phone'], ['wtx', 'input-wa-text']],
         pay: [['pn', 'input-pay-name'], ['pa', 'input-pay-acc'], ['pbic', 'input-pay-bic'], ['pb', 'input-pay-bank'], ['pc', 'input-pay-corr'], ['pinn', 'input-pay-inn'], ['ps', 'input-pay-sum'], ['pp', 'input-pay-purpose']],
         maps: [['d', 'input-maps']],
+        sbp: [['d', 'input-sbp']],
     };
 
     function saveToHash() {

@@ -95,8 +95,10 @@ import {
   Printer,
   ClipboardList,
   AlertTriangle,
+  CalendarDays,
 } from "lucide-react";
 import { FORM_PRESETS } from "@/lib/form-config";
+import { EVENT_LIMITS, EVENT_TEMPLATES, getEventTemplate, type EventTemplateId } from "@/lib/setup-starter-event";
 import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
 import { projectNameFromUrl } from "@/lib/redirect-project-name";
 import SetupDesignPicker from "@/components/dashboard/SetupDesignPicker";
@@ -104,7 +106,7 @@ import SetupQuickCreate, { type QuickMode } from "@/components/dashboard/SetupQu
 import { signOutTo } from "@/lib/sign-out-client";
 
 /** file / wifi — только из блока «Просто QR-код» сверху, карточек в сетке у них нет. */
-export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "file" | "wifi";
+export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "file" | "wifi" | "event";
 
 const REDIRECT_INSTANT_FEATURE = "Мгновенный переход по вашей ссылке при сканировании";
 const REDIRECT_FREE_FEATURE = "Переход через короткий экран QrStars (на PRO — мгновенно)";
@@ -184,6 +186,22 @@ const INTENT_OPTIONS: {
       "Сбор отзывов, меню и Wi-Fi можно включить рядом",
       "Простой визуальный редактор — справится каждый",
       "Позже можно создать отдельные QR-коды для каждого блока",
+    ],
+  },
+  {
+    id: "event",
+    title: "Мероприятие",
+    tagline: "Конференция, мастер-класс, вечеринка, концерт",
+    icon: CalendarDays,
+    paid: true,
+    accent: "hover:border-fuchsia-300 hover:shadow-fuchsia-100/80 group-hover:ring-fuchsia-200",
+    iconWrap: "bg-gradient-to-br from-fuchsia-100 to-pink-50 text-fuchsia-700 ring-fuchsia-200/60",
+    features: [
+      "Страница мероприятия: дата, место, программа, спикеры",
+      "Регистрация гостей — заявки в кабинете, Telegram, MAX или на почту",
+      "Место открывается на картах в один клик",
+      "Программу можно поменять в любой момент — QR остаётся тем же",
+      "С компьютера — полноценный сайт мероприятия",
     ],
   },
   {
@@ -471,7 +489,7 @@ export default function SetupStartWizard({
   const paidFeatures = hasPaidFeatures;
   const [landingPaywallOpen, setLandingPaywallOpen] = useState(
     () =>
-      autoSelectedIntent === "landing" &&
+      (autoSelectedIntent === "landing" || autoSelectedIntent === "event") &&
       !hasPaidFeatures &&
       !rerun &&
       !(existingEstablishments.length > 0 && !rerun)
@@ -479,7 +497,7 @@ export default function SetupStartWizard({
   const [step, setStepState] = useState<Step>(() => {
     if (preselectedProject) return "intent";
     if (hasExistingOrgs) return "org";
-    if (autoSelectedIntent === "landing" && !hasPaidFeatures && !rerun) return "intent";
+    if ((autoSelectedIntent === "landing" || autoSelectedIntent === "event") && !hasPaidFeatures && !rerun) return "intent";
     if (autoSelectedIntent) return "form";
     return "intent";
   });
@@ -492,7 +510,11 @@ export default function SetupStartWizard({
   const [intent, setIntent] = useState<SetupIntent | null>(() =>
     preselectedProject ? null : autoSelectedIntent
   );
-  const [formPresetId, setFormPresetId] = useState<string>("guest_survey");
+  const [formPresetId, setFormPresetId] = useState<string>(() => {
+    // `?preset=event_registration` — со страницы «Регистрация на мероприятие».
+    const fromUrl = searchParams.get("preset");
+    return fromUrl && FORM_PRESETS.some((p) => p.id === fromUrl) ? fromUrl : "guest_survey";
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   /** Сервер отказал во второй визитке: проект с уже созданной визиткой — ведём в её редактор. */
@@ -534,6 +556,14 @@ export default function SetupStartWizard({
     maxUrl: "",
     serviceArea: "",
   });
+  const [eventForm, setEventForm] = useState<{
+    template: EventTemplateId;
+    date: string;
+    place: string;
+    about: string;
+    program: string;
+    people: string;
+  }>({ template: "conference", date: "", place: "", about: "", program: "", people: "" });
   const [cardLinkShared, setCardLinkShared] = useState(false);
   // «Просто QR на ссылку» прямо на экране выбора: ссылка → сразу готовый QR, без второй формы.
   const quickSubmitPending = useRef(false);
@@ -745,8 +775,14 @@ export default function SetupStartWizard({
         return;
       }
     } else if (!usingExistingOrg && !form.name.trim() && intent !== "redirect") {
-      setError("Укажите название проекта");
-      reportFormFailure(intent, "client", "Укажите название проекта");
+      const msg = intent === "event" ? "Укажите название мероприятия" : "Укажите название проекта";
+      setError(msg);
+      reportFormFailure(intent, "client", msg);
+      return;
+    }
+    if (intent === "event" && !eventForm.date.trim()) {
+      setError("Укажите дату и время мероприятия");
+      reportFormFailure(intent, "client", "Укажите дату и время мероприятия");
       return;
     }
 
@@ -782,7 +818,9 @@ export default function SetupStartWizard({
                   ? "demo-business-card"
                   : intent === "form"
                     ? "demo-form"
-                    : "demo-landing";
+                    : intent === "event"
+                      ? getEventTemplate(eventForm.template).demoCode
+                      : "demo-landing";
         const mockResult = {
           establishment: { id: "demo", name: form.name.trim() || "Демо-проект" },
           qrcode: {
@@ -807,6 +845,14 @@ export default function SetupStartWizard({
       const payload: Record<string, string | boolean> = { ...form, intent };
       if (industry) payload.industry = industry;
       if (intent === "form") payload.formPresetId = formPresetId;
+      if (intent === "event") {
+        payload.eventTemplate = eventForm.template;
+        payload.eventDate = eventForm.date;
+        payload.eventPlace = eventForm.place;
+        payload.eventAbout = eventForm.about;
+        payload.eventProgram = eventForm.program;
+        payload.eventPeople = eventForm.people;
+      }
       if (intent === "card") {
         payload.profession = cardForm.profession;
         payload.telegram = cardForm.telegram;
@@ -1104,7 +1150,7 @@ export default function SetupStartWizard({
     setIntent(value);
     setError("");
 
-    if (value === "landing" && !paidFeatures && !rerun) {
+    if ((value === "landing" || value === "event") && !paidFeatures && !rerun) {
       setLandingPaywallOpen(true);
       return;
     }
@@ -1423,6 +1469,13 @@ export default function SetupStartWizard({
                 <>
                   Гость наведёт камеру и подключится к Wi‑Fi без ввода пароля.
                   {" "}Сменили пароль — поменяйте его в кабинете, QR останется тем же.
+                </>
+              ) : result.intent === "event" ? (
+                <>
+                  Сайт мероприятия{" "}
+                  <strong className="text-gray-950 font-semibold">{quotedEstablishmentName(result.establishment?.name)}</strong>{" "}
+                  готов: регистрация гостей и разделы, которые вы заполнили. Откройте его как гость, добавьте обложку и проверьте
+                  программу — заявки на регистрацию придут в кабинет и уведомлениями.
                 </>
               ) : isFormResult ? (
                 <>
@@ -2145,7 +2198,29 @@ export default function SetupStartWizard({
               setLandingPaywallOpen(false);
               setIntent(null);
             }}
+            heading={
+              intent === "event"
+                ? {
+                    title: "Сайт мероприятия — на тарифе PRO",
+                    text: "Дата, место, программа, спикеры и регистрация гостей на одной странице. Поменяли программу — QR на афишах остаётся тем же.",
+                  }
+                : undefined
+            }
             freeAlternatives={[
+              ...(intent === "event"
+                ? [
+                    {
+                      title: "Регистрация на мероприятие",
+                      text: "Бесплатная анкета по QR: имя, телефон, сколько придёт — заявки в кабинет и мессенджер",
+                      onSelect: () => {
+                        setLandingPaywallOpen(false);
+                        trackEvent("setup.alternative_clicked", { from: "event_paywall", to: "form" });
+                        setFormPresetId("event_registration");
+                        chooseIntent("form");
+                      },
+                    },
+                  ]
+                : []),
               {
                 title: "QR-визитка",
                 text: "Имя, чем занимаетесь, телефон, мессенджеры и ссылки на одной странице",
@@ -2237,7 +2312,9 @@ export default function SetupStartWizard({
                       ? " Подтвердите создание QR-кода с базовым меню."
                       : isForm
                         ? " Выберите шаблон анкеты — вопросы поменяете потом."
-                        : " Подтвердите создание QR-кода для микросайта."}
+                        : intent === "event"
+                          ? " Разделы мероприятия и регистрация добавятся на микросайт проекта."
+                          : " Подтвердите создание QR-кода для микросайта."}
               </>
             ) : isReviews ? (
               "Укажите название проекта и ссылку на карточку в Яндекс.Картах или 2GIS. Мы сгенерируем QR-код, который сразу начнёт собирать отзывы."
@@ -2247,6 +2324,8 @@ export default function SetupStartWizard({
               "Введите название проекта. Мы создадим базовое меню с примерами позиций и QR-код для гостей."
             ) : isForm ? (
               "Выберите шаблон и укажите название проекта. Вопросы, варианты ответов и текст после отправки поменяете в кабинете."
+            ) : intent === "event" ? (
+              "Название, дата и место — остальное по желанию. Мы соберём страницу мероприятия с регистрацией и дадим QR-код для афиш и соцсетей."
             ) : (
               "Введите название проекта. Мы автоматически создадим для него микросайт и рабочий QR-код."
             )}
@@ -2362,17 +2441,115 @@ export default function SetupStartWizard({
               </>
             )}
 
+            {intent === "event" && (
+              <fieldset>
+                <legend className="mb-2 block text-sm font-medium text-gray-700">Какое мероприятие</legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {EVENT_TEMPLATES.map((t) => {
+                    const active = t.id === eventForm.template;
+                    return (
+                      <label
+                        key={t.id}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                          active ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500" : "border-gray-200 bg-white hover:border-indigo-200"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="eventTemplate"
+                          value={t.id}
+                          checked={active}
+                          onChange={() => setEventForm((prev) => ({ ...prev, template: t.id }))}
+                          className="sr-only"
+                        />
+                        <span className="text-xl leading-none" aria-hidden>{t.emoji}</span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-gray-900">{t.name}</span>
+                          <span className="block text-xs text-gray-500 leading-snug">{t.description}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <a
+                  href={`/q/${getEventTemplate(eventForm.template).demoCode}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Посмотреть пример, как увидит гость
+                </a>
+              </fieldset>
+            )}
+
             {!usingExistingOrg && !isCard && !isRedirect && (
               <div>
                 <Input
-                  label="Название проекта *"
+                  label={intent === "event" ? "Название мероприятия *" : "Название проекта *"}
                   className="max-sm:text-base"
-                  error={error === "Укажите название проекта" ? error : undefined}
+                  error={error === "Укажите название проекта" || error === "Укажите название мероприятия" ? error : undefined}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Например: кафе «Ромашка»"
+                  placeholder={
+                    intent === "event"
+                      ? eventForm.template === "party"
+                        ? "Например: Новогодняя вечеринка 2027"
+                        : "Например: Конференция «Ресторанный маркетинг»"
+                      : "Например: кафе «Ромашка»"
+                  }
                 />
               </div>
+            )}
+
+            {intent === "event" && (
+              <>
+                <Input
+                  label="Когда *"
+                  className="max-sm:text-base"
+                  maxLength={EVENT_LIMITS.date}
+                  error={error === "Укажите дату и время мероприятия" ? error : undefined}
+                  value={eventForm.date}
+                  onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })}
+                  placeholder="Например: 15 марта, 19:00"
+                />
+                <Input
+                  label="Где (необязательно)"
+                  className="max-sm:text-base"
+                  maxLength={EVENT_LIMITS.place}
+                  value={eventForm.place}
+                  onChange={(e) => setEventForm({ ...eventForm, place: e.target.value })}
+                  placeholder="Например: Лофт «Кислород», Казань, ул. Баумана, 1"
+                />
+                <EventTextarea
+                  label="О мероприятии (необязательно)"
+                  maxLength={EVENT_LIMITS.about}
+                  rows={3}
+                  value={eventForm.about}
+                  onChange={(v) => setEventForm({ ...eventForm, about: v })}
+                  placeholder="Для кого, о чём, что получит гость. Вход свободный по регистрации."
+                />
+                <EventTextarea
+                  label={`${getEventTemplate(eventForm.template).programLabel} (необязательно, по строке на пункт)`}
+                  maxLength={EVENT_LIMITS.program}
+                  rows={4}
+                  value={eventForm.program}
+                  onChange={(v) => setEventForm({ ...eventForm, program: v })}
+                  placeholder={getEventTemplate(eventForm.template).programPlaceholder}
+                />
+                <EventTextarea
+                  label={`${getEventTemplate(eventForm.template).peopleLabel} (необязательно, «Имя — о ком»)`}
+                  maxLength={EVENT_LIMITS.people}
+                  rows={3}
+                  value={eventForm.people}
+                  onChange={(v) => setEventForm({ ...eventForm, people: v })}
+                  placeholder={getEventTemplate(eventForm.template).peoplePlaceholder}
+                />
+                <p className="text-xs text-gray-500 leading-relaxed">
+                  Создадим страницу с регистрацией гостей и разделами из того, что вы заполнили. Пустые поля — без разделов, примеров
+                  в чужом тексте гость не увидит. Обложку, фото и ссылки добавите потом в редакторе микросайта.
+                </p>
+              </>
             )}
 
             {isForm && (
@@ -2801,6 +2978,12 @@ export default function SetupStartWizard({
               <li>Ответы в кабинете и уведомления в Telegram, MAX или на почту</li>
               <li>Конструктор: свои вопросы, варианты, оценки, обязательные поля</li>
             </ul>
+          ) : intent === "event" ? (
+            <ul className="list-disc list-inside space-y-1.5 text-xs text-gray-600 leading-relaxed">
+              <li>Страницу мероприятия: дата, место, программа, спикеры или артисты</li>
+              <li>Регистрацию гостей — заявки в кабинете и уведомления в Telegram, MAX или на почту</li>
+              <li>QR-код для афиши, билета и соцсетей — программу можно менять без перепечатки</li>
+            </ul>
           ) : isMenu ? (
             <ul className="list-disc list-inside space-y-1.5 text-xs text-gray-600 leading-relaxed">
               <li>QR-код с готовым меню из нескольких категорий и позиций</li>
@@ -2819,5 +3002,36 @@ export default function SetupStartWizard({
         {!rerun && <WizardFooter />}
       </div>
     </SetupWizardShell>
+  );
+}
+
+/** Многострочное поле мастера мероприятия — в стиле `Input`. */
+function EventTextarea({
+  label,
+  value,
+  onChange,
+  placeholder,
+  rows,
+  maxLength,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  rows: number;
+  maxLength: number;
+}) {
+  return (
+    <label className="block space-y-1">
+      <span className="block text-sm font-medium text-gray-700">{label}</span>
+      <textarea
+        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-base sm:text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-y"
+        rows={rows}
+        maxLength={maxLength}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
   );
 }

@@ -25,6 +25,7 @@ import {
   X,
   Contact,
   ClipboardList,
+  LayoutTemplate,
   type LucideIcon,
 } from "lucide-react";
 import { signOutTo } from "@/lib/sign-out-client";
@@ -37,6 +38,7 @@ import {
   projectHomePath,
   projectInboxPath,
   projectFormsPath,
+  projectPagesPath,
   projectPagePath,
   projectCardPath,
   projectQrcodesPath,
@@ -276,6 +278,12 @@ export default function Sidebar({
             label: "Формы",
             icon: ClipboardList,
             tourId: "tour-nav-forms",
+          },
+          {
+            href: projectPagesPath(activeProjectId),
+            label: "Страницы",
+            icon: LayoutTemplate,
+            tourId: "tour-nav-pages",
           },
           {
             href: projectInboxPath(activeProjectId),

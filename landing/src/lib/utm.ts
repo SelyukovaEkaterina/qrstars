@@ -51,7 +51,7 @@ export function isAppUrl(href: string): boolean {
 }
 
 /** Сценарий онбординга в кабинете (`/register?intent=` → мастер на /dashboard/start). */
-export type SetupIntent = 'reviews' | 'landing' | 'redirect' | 'menu' | 'card';
+export type SetupIntent = 'reviews' | 'landing' | 'redirect' | 'menu' | 'card' | 'form' | 'event';
 
 export function withSetupIntent(href: string, intent: SetupIntent): string {
   try {

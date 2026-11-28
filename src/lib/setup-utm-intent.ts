@@ -54,7 +54,7 @@ export function parseSetupUtmContext(
   return { hint: null, hideRedirect: false };
 }
 
-export type SetupIntentId = "reviews" | "landing" | "redirect" | "menu" | "card" | "form";
+export type SetupIntentId = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "event";
 
 export function parseSetupIntentParam(raw: string | null | undefined): SetupIntentId | null {
   const value = (raw ?? "").trim().toLowerCase();
@@ -64,13 +64,15 @@ export function parseSetupIntentParam(raw: string | null | undefined): SetupInte
     value === "redirect" ||
     value === "menu" ||
     value === "card" ||
-    value === "form"
+    value === "form" ||
+    value === "event"
   ) {
     return value;
   }
   // Синонимы из рекламных ссылок
   if (value === "business_card" || value === "vizitka") return "card";
   if (value === "anketa" || value === "survey" || value === "opros") return "form";
+  if (value === "meropriyatie" || value === "konferenciya" || value === "party") return "event";
   return null;
 }
 
@@ -94,15 +96,15 @@ export function orderSetupIntents(
 ): SetupIntentId[] {
   const preferred: SetupIntentId[] =
     hint === "menu"
-      ? ["menu", "reviews", "landing", "card", "form", "redirect"]
+      ? ["menu", "reviews", "landing", "card", "form", "event", "redirect"]
       : hint === "reviews"
-        ? ["reviews", "landing", "menu", "card", "form", "redirect"]
+        ? ["reviews", "landing", "menu", "card", "form", "event", "redirect"]
         : hint === "generator"
-          ? ["redirect", "landing", "card", "form", "reviews", "menu"]
+          ? ["redirect", "landing", "card", "form", "event", "reviews", "menu"]
           : hint === "card"
-            ? ["card", "reviews", "redirect", "form", "landing", "menu"]
+            ? ["card", "reviews", "redirect", "form", "landing", "event", "menu"]
             : hint === "form"
-              ? ["form", "reviews", "card", "landing", "redirect", "menu"]
+              ? ["form", "event", "reviews", "card", "landing", "redirect", "menu"]
               : intents;
   return preferred.filter((id) => intents.includes(id));
 }

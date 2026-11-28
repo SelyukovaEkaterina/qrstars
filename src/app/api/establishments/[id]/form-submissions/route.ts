@@ -1,3 +1,4 @@
+import { PAGE_POLL_FORM_PRESET } from "@/lib/page-blocks-server";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -35,8 +36,10 @@ export async function GET(request: Request, context: RouteContext) {
   const pageParam = parseInt(searchParams.get("page") || "1");
   const offset = (pageParam - 1) * limit;
 
+  // Голоса со страниц микросайта — не заявки: их итоги в редакторе страницы.
+  const notPollVote = { OR: [{ preset: null }, { preset: { not: PAGE_POLL_FORM_PRESET } }] };
   const where: Prisma.FormSubmissionWhereInput = {
-    form: { establishmentId },
+    form: { establishmentId, ...notPollVote },
   };
 
   if (formId) where.formId = formId;
@@ -91,7 +94,7 @@ export async function GET(request: Request, context: RouteContext) {
       where: { form: { establishmentId }, isRead: false },
     }),
     prisma.form.findMany({
-      where: { establishmentId },
+      where: { establishmentId, ...notPollVote },
       select: { id: true, title: true, _count: { select: { submissions: true } } },
       orderBy: { title: "asc" },
     }),

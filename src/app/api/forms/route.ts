@@ -13,7 +13,7 @@ import {
 } from "@/lib/form-config";
 import { establishmentAccessWhere, establishmentRelationWhere } from "@/lib/establishment-access";
 import { formCreateFromPreset } from "@/lib/form-create";
-import { BUSINESS_CARD_LEAD_FORM_PRESET } from "@/lib/business-card-leads";
+import { HIDDEN_FORM_PRESETS } from "@/lib/page-blocks-server";
 import { collectContentCacheTargets, invalidateCacheTargets, invalidateContentCache } from "@/lib/content-cache";
 
 export async function GET(request: Request) {
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   const where: Record<string, unknown> = {
     ...establishmentRelationWhere(userId),
     // Системная форма заявок с визитки — не для редактора микросайта.
-    OR: [{ preset: null }, { preset: { not: BUSINESS_CARD_LEAD_FORM_PRESET } }],
+    OR: [{ preset: null }, { preset: { notIn: [...HIDDEN_FORM_PRESETS] } }],
   };
   if (establishmentId) where.establishmentId = establishmentId;
 

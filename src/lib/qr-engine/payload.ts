@@ -11,10 +11,11 @@ export type QrType =
   | 'telegram'
   | 'whatsapp'
   | 'pay'
-  | 'maps';
+  | 'maps'
+  | 'sbp';
 
 export const QR_TYPES: readonly QrType[] = [
-  'url', 'wifi', 'text', 'email', 'phone', 'vcard', 'sms', 'telegram', 'whatsapp', 'pay', 'maps',
+  'url', 'wifi', 'text', 'email', 'phone', 'vcard', 'sms', 'telegram', 'whatsapp', 'pay', 'maps', 'sbp',
 ];
 
 export type PayloadResult =
@@ -243,5 +244,123 @@ export function buildPayload(type: QrType, get: FieldReader): PayloadResult {
       return buildPayment(get);
     case 'maps':
       return buildMaps(get('input-maps'));
+    case 'sbp':
+      return buildSbp(get('input-sbp'));
   }
+}
+
+// ── СБП и ссылки банков на оплату ───────────────────────────────────────────
+// Сам QR СБП мы не создаём: его выдаёт банк (кабинет эквайринга, «Мой налог», приложение).
+// Мы берём ссылку из него и перерисовываем код в своём оформлении — содержимое то же.
+
+export type PayLinkKind = 'sbp-static' | 'sbp-onetime' | 'sbp-subscription' | 'bank' | 'other';
+
+/** Хосты банков и сервисов, чьи ссылки открывают оплату или перевод. */
+const BANK_PAY_HOSTS =
+  /(^|\.)(sberbank\.(ru|com)|sber\.ru|tbank\.ru|tinkoff\.ru|alfabank\.ru|vtb\.ru|gazprombank\.ru|raiffeisen\.ru|sovcombank\.ru|pochtabank\.ru|psbank\.ru|mkb\.ru|rshb\.ru|open\.ru|tochka\.com|modulbank\.ru|ozon\.ru|wildberries\.ru|yoomoney\.ru|nalog\.ru|nalog\.gov\.ru|cloudpayments\.ru|yookassa\.ru|robokassa\.ru|netmonet\.co|cloudtips\.ru|tips\.tips|chaevieonline\.ru)$/i;
+
+/** Первая http(s)-ссылка из вставленного текста («Оплатите по ссылке https://qr.nspk.ru/…»). */
+export function extractFirstUrl(raw: string): string | null {
+  const m = raw.match(/https?:\/\/[^\s"'<>«»]+/i);
+  if (m) return m[0].replace(/[).,;!]+$/, '');
+  const bare = raw.match(/(?:^|\s)((?:qr|sub)\.nspk\.ru\/[^\s"'<>«»]+)/i);
+  return bare ? `https://${bare[1].replace(/[).,;!]+$/, '')}` : null;
+}
+
+/**
+ * Что за ссылка оплаты. В ссылке НСПК тип QR — в `type` (01 — многоразовый, 02 — одноразовый)
+ * и в префиксе id (`AS…` / `AD…`); `sub.nspk.ru` и `BS…` — привязка счёта (подписка).
+ */
+export function classifyPayLink(url: URL): PayLinkKind {
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === 'qr.nspk.ru' || host === 'sub.nspk.ru') {
+    const id = url.pathname.replace(/^\/+/, '').split('/')[0].toUpperCase();
+    const type = url.searchParams.get('type');
+    if (host === 'sub.nspk.ru' || id.startsWith('BS') || type === '03') return 'sbp-subscription';
+    if (id.startsWith('AD') || type === '02') return 'sbp-onetime';
+    return 'sbp-static';
+  }
+  if (BANK_PAY_HOSTS.test(host)) return 'bank';
+  return 'other';
+}
+
+function buildSbp(raw: string): PayloadResult {
+  const v = raw.trim();
+  if (!v) return EMPTY;
+  if (/^ST0001[12]\|/.test(v)) return err('Это реквизиты для перевода, а не ссылка СБП — откройте вкладку «Оплата».');
+  const link = extractFirstUrl(v);
+  if (!link) {
+    return err('Вставьте ссылку на оплату из банка (qr.nspk.ru/…) или загрузите картинку QR-кода из банка.');
+  }
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return err('Проверьте ссылку на оплату.');
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return err('Нужна ссылка, которая начинается с https://');
+  if (!url.hostname.includes('.')) return err('В ссылке не хватает домена.');
+  const payload = url.toString();
+  switch (classifyPayLink(url)) {
+    case 'sbp-static':
+      return ok(payload, 'QR СБП: многоразовый — подходит для таблички на кассу.');
+    case 'sbp-onetime':
+      return ok(
+        payload,
+        'Это одноразовый QR СБП: он перестанет работать после оплаты или через несколько минут. Для таблички возьмите в банке многоразовый (статический) QR.',
+      );
+    case 'sbp-subscription':
+      return ok(payload, 'Это QR для привязки счёта (подписки), а не для разовой оплаты.');
+    case 'bank':
+      return ok(payload, v === link ? undefined : 'Взяли ссылку из текста.');
+    default:
+      return ok(payload, 'Ссылка не похожа на оплату СБП или банка — проверьте, что она открывает оплату.');
+  }
+}
+
+/** Поля формы «Оплата» из строки ГОСТ Р 56042 (`ST00012|Name=…|…`). `null` — это не платёжная строка. */
+export function parseGostPayment(raw: string): Record<string, string> | null {
+  const s = raw.trim();
+  if (!/^ST0001[12]\|/.test(s)) return null;
+  const map: Record<string, string> = {};
+  for (const part of s.split('|').slice(1)) {
+    const eq = part.indexOf('=');
+    if (eq > 0) map[part.slice(0, eq).trim().toLowerCase()] = part.slice(eq + 1).trim();
+  }
+  if (!map.personalacc || !map.bic) return null;
+  const fields: Record<string, string> = {
+    'input-pay-name': map.name ?? '',
+    'input-pay-acc': map.personalacc,
+    'input-pay-bic': map.bic,
+    'input-pay-bank': map.bankname ?? '',
+    'input-pay-corr': map.correspacc ?? '',
+    'input-pay-inn': map.payeeinn ?? '',
+    'input-pay-purpose': map.purpose ?? '',
+    'input-pay-sum': '',
+  };
+  const kop = map.sum && /^\d+$/.test(map.sum) ? Number(map.sum) : 0;
+  if (kop > 0) fields['input-pay-sum'] = kop % 100 ? (kop / 100).toFixed(2) : String(kop / 100);
+  return fields;
+}
+
+/** Куда положить содержимое распознанного QR в генераторе. */
+export type DecodedQrTarget =
+  | { type: 'sbp'; value: string }
+  | { type: 'pay'; fields: Record<string, string> }
+  | { type: 'url'; value: string }
+  | { type: 'text'; value: string };
+
+export function routeDecodedQr(data: string): DecodedQrTarget {
+  const s = data.trim();
+  const gost = parseGostPayment(s);
+  if (gost) return { type: 'pay', fields: gost };
+  if (/^https?:\/\//i.test(s) && !/\s/.test(s)) {
+    try {
+      const kind = classifyPayLink(new URL(s));
+      return kind === 'other' ? { type: 'url', value: s } : { type: 'sbp', value: s };
+    } catch {
+      /* не ссылка */
+    }
+  }
+  return { type: 'text', value: s };
 }

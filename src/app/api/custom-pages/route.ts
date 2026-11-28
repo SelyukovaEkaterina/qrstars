@@ -5,10 +5,13 @@ import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { establishmentAccessWhere } from "@/lib/establishment-access";
 import { collectContentCacheTargets, invalidateCacheTargets, invalidateContentCache } from "@/lib/content-cache";
+import { preparePageBlocksContent } from "@/lib/page-blocks-server";
 
-function parsePageType(type: unknown): "HTML" | "LINK" | "FILE" {
+function parsePageType(type: unknown): "HTML" | "LINK" | "FILE" | "BLOCKS" {
   if (type === "LINK") return "LINK";
   if (type === "FILE") return "FILE";
+  // Страница из блоков: расписание, люди, голосование… (`src/lib/page-blocks.ts`).
+  if (type === "BLOCKS") return "BLOCKS";
   return "HTML";
 }
 
@@ -98,12 +101,19 @@ export async function POST(request: Request) {
     }
   }
 
+  let blocksContent: string | null = null;
+  if (pageType === "BLOCKS") {
+    const prepared = await preparePageBlocksContent(establishmentId, content);
+    if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: 400 });
+    blocksContent = prepared.content;
+  }
+
   const page = await prisma.customPage.create({
     data: {
       establishment: { connect: { id: establishmentId } },
       menuItemLabel: String(menuItemLabel).slice(0, 100),
       title: String(title || menuItemLabel).slice(0, 200),
-      content: pageType === "HTML" && typeof content === "string" ? content : "",
+      content: blocksContent ?? (pageType === "HTML" && typeof content === "string" ? content : ""),
       type: pageType,
       url: pageType === "LINK" ? String(url) : null,
       icon: typeof icon === "string" ? icon : null,
@@ -154,7 +164,16 @@ export async function PUT(request: Request) {
   const data: Record<string, unknown> = {};
   if (menuItemLabel !== undefined) data.menuItemLabel = String(menuItemLabel).slice(0, 100);
   if (title !== undefined) data.title = String(title).slice(0, 200);
-  if (content !== undefined) data.content = typeof content === "string" ? content : "";
+  const nextType = type !== undefined ? parsePageType(type) : existing.type;
+  if (content !== undefined) {
+    if (nextType === "BLOCKS") {
+      const prepared = await preparePageBlocksContent(existing.establishmentId, content);
+      if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: 400 });
+      data.content = prepared.content;
+    } else {
+      data.content = typeof content === "string" ? content : "";
+    }
+  }
   if (enabled !== undefined) data.enabled = !!enabled;
   if (type !== undefined) {
     const pageType = parsePageType(type);
@@ -162,7 +181,7 @@ export async function PUT(request: Request) {
     if (pageType === "LINK" && url !== undefined) {
       data.url = String(url);
       data.fileAsset = { disconnect: true };
-    } else if (pageType === "HTML") {
+    } else if (pageType === "HTML" || pageType === "BLOCKS") {
       data.url = null;
       data.fileAsset = { disconnect: true };
     } else if (pageType === "FILE") {

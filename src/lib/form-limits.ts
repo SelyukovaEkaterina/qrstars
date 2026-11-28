@@ -9,12 +9,13 @@ import prisma from "@/lib/prisma";
 import { FORM_FREE_MONTHLY_SUBMISSIONS, hasPaidFeatures } from "@/lib/plans";
 import { findActiveSubscription } from "@/lib/subscription-utils";
 import { BUSINESS_CARD_LEAD_FORM_PRESET } from "@/lib/business-card-leads";
+import { PAGE_POLL_FORM_PRESET } from "@/lib/page-blocks-server";
 import { MSK_OFFSET_MS } from "@/lib/report-formatting";
 
 export const LOCKED_SUBMISSION_HINT = `На FREE доступно ${FORM_FREE_MONTHLY_SUBMISSIONS} заявок в месяц. Подключите PRO, чтобы открыть эту заявку.`;
 
 export function isLimitExemptPreset(preset: string | null | undefined): boolean {
-  return preset === BUSINESS_CARD_LEAD_FORM_PRESET;
+  return preset === BUSINESS_CARD_LEAD_FORM_PRESET || preset === PAGE_POLL_FORM_PRESET;
 }
 
 /** Начало и конец календарного месяца МСК, в который попадает `date`. */
@@ -32,7 +33,7 @@ function countableWhere(ownerUserId: string, start: Date, end: Date) {
     createdAt: { gte: start, lt: end },
     form: {
       establishment: { userId: ownerUserId },
-      OR: [{ preset: null }, { preset: { not: BUSINESS_CARD_LEAD_FORM_PRESET } }],
+      OR: [{ preset: null }, { preset: { notIn: [BUSINESS_CARD_LEAD_FORM_PRESET, PAGE_POLL_FORM_PRESET] } }],
     },
   };
 }

@@ -33,6 +33,8 @@ interface CustomPageEditorProps {
     fileAssetId?: string | null;
   }) => Promise<void>;
   saving: boolean;
+  /** Новая страница: ссылка или файл. Новые текстовые страницы — только из блоков. */
+  initialType?: "LINK" | "FILE";
 }
 
 type PageType = "HTML" | "LINK" | "FILE";
@@ -41,14 +43,19 @@ export default function CustomPageEditor({
   initialData,
   onSave,
   saving,
+  initialType,
 }: CustomPageEditorProps) {
+  // HTML-страницу можно только править (старые страницы), новые текстовые — «Страница из блоков».
+  const allowHtml = !!initialData && initialData.type !== "LINK" && initialData.type !== "FILE";
   const [menuItemLabel, setMenuItemLabel] = useState(initialData?.menuItemLabel ?? "");
   const [title, setTitle] = useState(initialData?.title ?? "");
   const [content, setContent] = useState(initialData?.content ?? "");
   const [pageType, setPageType] = useState<PageType>(
     (initialData?.type === "LINK" || initialData?.type === "FILE"
       ? initialData.type
-      : "HTML") as PageType
+      : initialData
+        ? "HTML"
+        : initialType ?? "LINK") as PageType
   );
   const [url, setUrl] = useState(initialData?.url ?? "");
   const [icon, setIcon] = useState<string | null>(initialData?.icon ?? null);
@@ -95,6 +102,7 @@ export default function CustomPageEditor({
           Тип страницы
         </label>
         <div className="flex flex-wrap gap-2">
+          {allowHtml && (
           <button
             type="button"
             onClick={() => setPageType("HTML")}
@@ -107,6 +115,7 @@ export default function CustomPageEditor({
             <FileText className="w-4 h-4" />
             Текстовая страница
           </button>
+          )}
           <button
             type="button"
             onClick={() => setPageType("LINK")}

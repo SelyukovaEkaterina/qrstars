@@ -22,6 +22,8 @@ import {
   pageModulesToJson,
 } from "@/lib/page-modules";
 import { starterMenuCreateInput } from "@/lib/setup-starter-menu";
+import { buildEventStarter, parseEventStarterInput, type EventStarter } from "@/lib/setup-starter-event";
+import { seedEventMicrosite } from "@/lib/setup-event-seed";
 import {
   YANDEX_MAPS_INVALID_ERROR,
   normalizeYandexMapsUrl,
@@ -64,7 +66,7 @@ function resolveYandexMapsUrl(raw: string | undefined): {
   return { normalized: normalizeYandexMapsUrl(trimmed)!, error: null };
 }
 
-export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "file" | "wifi";
+export type SetupIntent = "reviews" | "landing" | "redirect" | "menu" | "card" | "form" | "file" | "wifi" | "event";
 
 const CONTACT_PROVIDER_PRIORITY = ["TELEGRAM", "MAX", "EMAIL"] as const;
 
@@ -171,7 +173,9 @@ export async function POST(request: Request) {
                 ? "file"
                 : rawIntent === "wifi"
                   ? "wifi"
-                  : "reviews";
+                  : rawIntent === "event"
+                    ? "event"
+                    : "reviews";
   let trimmedName = name?.trim();
   const yandexResolved = resolveYandexMapsUrl(yandexMapsUrl);
   const trimmedYandex = yandexResolved.normalized;
@@ -271,9 +275,19 @@ export async function POST(request: Request) {
     encryption: wifiPassword ? "WPA" : "nopass",
   };
 
+  // Мероприятие: дата обязательна, программа и спикеры — только то, что ввёл владелец.
+  let eventStarter: EventStarter | null = null;
+  if (intent === "event") {
+    const parsed = parseEventStarterInput(body as Record<string, unknown>);
+    if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    eventStarter = buildEventStarter(parsed.value);
+  }
+  const eventPlace =
+    intent === "event" && typeof body.eventPlace === "string" ? body.eventPlace.trim().slice(0, 200) || null : null;
+
   if (!establishmentId && !trimmedName) {
     return NextResponse.json(
-      { error: intent === "card" ? "Укажите имя" : "Укажите название проекта" },
+      { error: intent === "card" ? "Укажите имя" : intent === "event" ? "Укажите название мероприятия" : "Укажите название проекта" },
       { status: 400 }
     );
   }
@@ -404,7 +418,7 @@ export async function POST(request: Request) {
                 ? "FILE"
                 : intent === "wifi"
                   ? "WIFI"
-                  : "LANDING";
+                  : "LANDING"; // landing и event
   const qrLabel =
     trimmedQrLabel ||
     (intent === "reviews"
@@ -421,14 +435,17 @@ export async function POST(request: Request) {
                 ? "Файл"
                 : intent === "wifi"
                   ? "Wi‑Fi"
-                  : "Основной");
+                  : intent === "event"
+                    ? "Мероприятие"
+                    : "Основной");
 
   const ownedCount = await prisma.establishment.count({ where: { userId } });
   const subscription = await findActiveSubscription(userId);
   const plan = effectivePlan(subscription);
 
-  if (intent === "landing" && !hasPaidFeatures(plan)) {
-    logUserEvent(userId, PLAN_LIMIT_HIT_EVENT, { limit: "landing", plan, via: "wizard" });
+  // Мероприятие — это микросайт: тот же гейт PRO.
+  if ((intent === "landing" || intent === "event") && !hasPaidFeatures(plan)) {
+    logUserEvent(userId, PLAN_LIMIT_HIT_EVENT, { limit: "landing", plan, via: "wizard", intent });
     return NextResponse.json(
       {
         error: LANDING_UPGRADE_ERROR,
@@ -626,6 +643,10 @@ export async function POST(request: Request) {
         }
       }
 
+      if (eventStarter) {
+        await seedEventMicrosite(tx, establishmentId!, eventStarter, { fresh: false, address: eventPlace });
+      }
+
       const formId =
         intent === "form"
           ? (
@@ -695,7 +716,7 @@ export async function POST(request: Request) {
     const establishment = await tx.establishment.create({
       data: {
         name: trimmedName!,
-        industry,
+        industry: industry ?? (intent === "event" ? "OTHER" : industry),
         phone: phone?.trim() || null,
         yandexMapsUrl: trimmedYandex || null,
         twoGisUrl: normalizedTwoGis || (intent === "landing" ? rawTwoGis || null : null),
@@ -740,6 +761,10 @@ export async function POST(request: Request) {
         where: { id: establishment.id },
         data: { wifiConfig: { connect: { id: wifi.id } } },
       });
+    }
+
+    if (eventStarter) {
+      await seedEventMicrosite(tx, establishment.id, eventStarter, { fresh: true, address: eventPlace });
     }
 
     const formId =

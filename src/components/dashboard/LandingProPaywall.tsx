@@ -65,12 +65,15 @@ interface LandingProPaywallProps {
   onClose: () => void;
   /** Бесплатные сценарии, которыми можно закрыть задачу без PRO (мастер первого запуска). */
   freeAlternatives?: LandingFreeAlternative[];
+  /** Своя шапка — например, для сайта мероприятия (остальное содержимое то же: это тоже микросайт). */
+  heading?: { title: string; text: string };
 }
 
 export default function LandingProPaywall({
   open,
   onClose,
   freeAlternatives,
+  heading,
 }: LandingProPaywallProps) {
   useEffect(() => {
     if (open) trackEvent("dash.paywall_viewed", { feature: "landing" });
@@ -123,12 +126,11 @@ export default function LandingProPaywall({
             PRO
           </span>
           <h2 className="mt-3 text-2xl font-bold leading-tight">
-            Микросайт — мини-сайт заведения в одном QR
+            {heading?.title ?? "Микросайт — мини-сайт заведения в одном QR"}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-indigo-100">
-            Вместо одного раздела гость попадает на страницу заведения со всеми сервисами:
-            меню, отзывы, визитка, Wi‑Fi. Контент настраивается один раз в «Микросайте»,
-            QR перепечатывать не нужно.
+            {heading?.text ??
+              "Вместо одного раздела гость попадает на страницу заведения со всеми сервисами: меню, отзывы, визитка, Wi‑Fi. Контент настраивается один раз в «Микросайте», QR перепечатывать не нужно."}
           </p>
         </div>
 

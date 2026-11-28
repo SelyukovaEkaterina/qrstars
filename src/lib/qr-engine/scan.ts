@@ -55,3 +55,43 @@ export function checkScanLevel(source: HTMLCanvasElement, L: QrLayout, jsQR: JsQ
   if (!anyOk([300, 240, 180], 0.5) || !anyOk([240, 180, 140], 1)) return "print";
   return "ok";
 }
+
+/** `jsQR` с результатом: нужен текст кода, а не только факт чтения. */
+export type JsQrReader = (
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  options?: { inversionAttempts?: "dontInvert" | "onlyInvert" | "attemptBoth" | "invertFirst" },
+) => { data: string } | null;
+
+/**
+ * Текст QR-кода с картинки (скриншот из банка, фото таблички). Пробуем несколько масштабов:
+ * на большом скриншоте код мелкий, на крупном фото jsQR спотыкается о шум.
+ * `null` — код не найден.
+ */
+export function decodeQrFromImage(
+  img: CanvasImageSource & { width: number; height: number },
+  jsQR: JsQrReader,
+): string | null {
+  const srcW = "naturalWidth" in img && img.naturalWidth ? img.naturalWidth : img.width;
+  const srcH = "naturalHeight" in img && img.naturalHeight ? img.naturalHeight : img.height;
+  if (!srcW || !srcH) return null;
+  const tmp = document.createElement("canvas");
+  const ctx = tmp.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  const longSide = Math.max(srcW, srcH);
+  const sizes = [1600, 1000, 700, 450].filter((s, i) => i === 0 || s < longSide);
+  for (const size of sizes) {
+    const k = Math.min(1, size / longSide);
+    const w = Math.max(1, Math.round(srcW * k));
+    const h = Math.max(1, Math.round(srcH * k));
+    tmp.width = w;
+    tmp.height = h;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const res = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" });
+    if (res?.data) return res.data;
+  }
+  return null;
+}

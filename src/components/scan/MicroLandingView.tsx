@@ -38,6 +38,8 @@ import BusinessCardView from "@/components/scan/BusinessCardView";
 import WifiConnect from "@/components/scan/WifiConnect";
 import ScanFlow from "@/components/scan/ScanFlow";
 import CustomPageView from "@/components/scan/CustomPageView";
+import BlocksPageView from "@/components/scan/BlocksPageView";
+import { pageBlocksHaveContent } from "@/lib/page-blocks";
 import FormView, { type FormViewData } from "@/components/scan/FormView";
 import TipsView from "@/components/scan/TipsView";
 import TipsEmployeesView from "@/components/scan/TipsEmployeesView";
@@ -347,7 +349,7 @@ export default function MicroLandingView({
   };
   customPages.forEach((p) => {
     hasContent[`custom-${p.id}`] =
-      p.type === "LINK" ? !!p.url : p.type === "FILE" ? !!p.fileAsset : !!p.content;
+      p.type === "LINK" ? !!p.url : p.type === "FILE" ? !!p.fileAsset : p.type === "BLOCKS" ? pageBlocksHaveContent(p.content) : !!p.content;
   });
   for (const [key, info] of Object.entries(moduleTypes)) {
     if (info.type === "menu") {
@@ -489,6 +491,22 @@ export default function MicroLandingView({
                 При сканировании гость сразу перейдёт по этой ссылке
               </p>
             </div>
+          );
+        }
+        if (page.type === "BLOCKS") {
+          return (
+            <BlocksPageView
+              title={page.title}
+              content={page.content}
+              forms={forms}
+              qrCodeId={qrCodeId}
+              // Превью редактора (qrCodeId="preview") — голос не сохраняем, как в демо.
+              isDemo={isDemo || qrCodeId === "preview"}
+              embedded={embedded}
+              pdConsent={pdConsent}
+              {...themeProps}
+              isBg={!!coverUrl}
+            />
           );
         }
         return (
@@ -849,6 +867,8 @@ export default function MicroLandingView({
       visibleModules.includes(`custom-${p.id}`) &&
       p.type !== "LINK" &&
       p.type !== "FILE" &&
+      // Страница из блоков — отдельный раздел-карточка, не HTML-блок «О нас».
+      p.type !== "BLOCKS" &&
       !!p.content?.trim()
   );
   const aboutKey = aboutPage ? `custom-${aboutPage.id}` : null;

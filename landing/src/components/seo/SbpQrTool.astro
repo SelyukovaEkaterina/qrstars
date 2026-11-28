@@ -1,0 +1,263 @@
+---
+/**
+ * Мини-инструмент «Красивый QR для СБП» для первого экрана SEO-страницы.
+ * Сам QR СБП выдаёт банк: человек загружает картинку (jsQR читает её в браузере) или вставляет ссылку,
+ * мы перерисовываем тот же код в своём оформлении с подписью «ОПЛАТА ПО СБП».
+ * Ссылка оплаты — данные клиента: `ym-disable-keys ym-hide-content`, на сервер ничего не уходит.
+ */
+const COLORS = ['#1e293b', '#4f46e5', '#0f766e', '#b91c1c', '#7c3aed', '#0369a1'];
+---
+
+<div id="sbp-tool" class="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-900/5 p-5 md:p-6">
+  <div class="flex items-center justify-between gap-3 mb-4">
+    <div class="font-bold text-lg">Ваш QR СБП — красивым</div>
+    <span class="text-xs font-semibold bg-green-100 text-green-800 px-2.5 py-1 rounded-full whitespace-nowrap">Бесплатно</span>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-5">
+    <div>
+      <button type="button" id="sbp-upload" class="w-full inline-flex items-center justify-center gap-2 bg-primary text-white px-4 py-3 rounded-xl font-bold hover:bg-indigo-700 transition">
+        <i class="fa-solid fa-upload"></i> Загрузить QR из банка
+      </button>
+      <input type="file" id="sbp-file" accept="image/*" class="hidden" />
+      <p class="mt-2 text-xs text-slate-500">Скриншот или картинка из кабинета банка. Файл читается в браузере и никуда не отправляется.</p>
+      <label class="block mt-4 text-sm font-medium text-slate-700">…или ссылка на оплату
+        <input id="sbp-link" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" class="sbp-input font-mono text-sm ym-disable-keys ym-hide-content" placeholder="https://qr.nspk.ru/AS1A…" />
+      </label>
+      <label class="mt-3 flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+        <input type="checkbox" id="sbp-frame" checked class="w-4 h-4 accent-primary" />
+        Подпись «ОПЛАТА ПО СБП»
+      </label>
+    </div>
+    <div class="flex flex-col items-center gap-3 sm:w-[200px]">
+      <div class="relative w-[200px] h-[200px] rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden">
+        <canvas id="sbp-canvas" class="w-full h-full object-contain hidden"></canvas>
+        <p id="sbp-empty" class="text-sm text-slate-400 text-center px-4">Загрузите QR или вставьте ссылку — код появится здесь</p>
+      </div>
+      <div class="flex gap-2" role="radiogroup" aria-label="Цвет кода">
+        {COLORS.map((c, i) => (
+          <button type="button" data-sbp-color={c} aria-label={`Цвет ${c}`} aria-checked={i === 0 ? 'true' : 'false'} role="radio"
+            class="sbp-color w-6 h-6 rounded-full border-2 border-white ring-1 ring-slate-200" style={`background:${c}`}></button>
+        ))}
+      </div>
+    </div>
+  </div>
+  <p id="sbp-msg" class="hidden mt-3 text-sm"></p>
+  <div class="mt-4 flex flex-wrap gap-2">
+    <button type="button" id="sbp-png" disabled class="inline-flex items-center gap-2 bg-primary text-white px-5 py-3 rounded-xl font-bold hover:bg-indigo-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+      <i class="fa-solid fa-download"></i> Скачать PNG
+    </button>
+    <button type="button" id="sbp-svg" disabled class="inline-flex items-center gap-2 bg-slate-100 text-slate-800 px-5 py-3 rounded-xl font-bold hover:bg-slate-200 transition disabled:opacity-40 disabled:cursor-not-allowed">
+      SVG для типографии
+    </button>
+  </div>
+  <a id="sbp-more" href="/free-qr-generator.html#t=sbp" data-goal="sbp_tool_more" class="mt-3 inline-block text-sm text-primary font-medium hover:underline">
+    Логотип, арт-стили и макеты табличек — в полном генераторе →
+  </a>
+</div>
+
+<style>
+  .sbp-input {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    border: 1px solid rgb(226 232 240);
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    font-size: 1rem;
+    background: #fff;
+  }
+  .sbp-input:focus {
+    outline: 2px solid rgb(79 70 229 / 0.4);
+    border-color: rgb(79 70 229);
+  }
+  .sbp-color[aria-checked='true'] {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgb(79 70 229);
+  }
+</style>
+
+<script>
+  import QRCode from 'qrcode';
+  import jsQR from 'jsqr';
+  import {
+    buildPayload,
+    computeLayout,
+    decodeQrFromImage,
+    renderToCanvas,
+    renderToSvg,
+    routeDecodedQr,
+    type QrDesign,
+    type QrModules,
+    type QrLayout,
+  } from '../../../../src/lib/qr-engine';
+  import { canvasToBlob, deliverFile } from '../../lib/qr-generator/deliver';
+
+  const FRAME_TEXT = 'ОПЛАТА ПО СБП';
+  const root = document.getElementById('sbp-tool');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const link = $<HTMLInputElement>('#sbp-link');
+    const file = $<HTMLInputElement>('#sbp-file');
+    const frameBox = $<HTMLInputElement>('#sbp-frame');
+    const canvas = $<HTMLCanvasElement>('#sbp-canvas');
+    const empty = $<HTMLElement>('#sbp-empty');
+    const msg = $<HTMLElement>('#sbp-msg');
+    const pngBtn = $<HTMLButtonElement>('#sbp-png');
+    const svgBtn = $<HTMLButtonElement>('#sbp-svg');
+    const more = $<HTMLAnchorElement>('#sbp-more');
+    const goal = (name: string, params?: Record<string, string>) => (window as any).ymGoal?.(name, params);
+
+    const design: QrDesign = {
+      dotStyle: 'rounded',
+      eyeStyle: 'rounded',
+      fg: '#1e293b',
+      bg: '#ffffff',
+      bgTransparent: false,
+      gradient: false,
+      grad1: '#4f46e5',
+      grad2: '#a855f7',
+      gradType: 'linear-tb',
+      eyeCustom: false,
+      eyeColor: '#4f46e5',
+      logoSize: 22,
+      logoFill: false,
+      frame: true,
+      frameText: FRAME_TEXT,
+      frameStyle: 'bottom',
+      ecc: 'M',
+      margin: 2,
+      scatter: false,
+      scatterDensity: 3,
+      scatterShape: 'square',
+    };
+
+    let layout: QrLayout | null = null;
+    let msgOverride: { kind: 'error' | 'hint'; text: string } | null = null;
+
+    function showMsg(kind: 'error' | 'hint' | null, text = '') {
+      msg.classList.toggle('hidden', !kind);
+      msg.className = `mt-3 text-sm ${kind === 'error' ? 'text-red-600' : 'text-slate-500'}${kind ? '' : ' hidden'}`;
+      msg.textContent = text;
+    }
+
+    function update() {
+      design.frame = frameBox.checked;
+      const res = buildPayload('sbp', (id) => (id === 'input-sbp' ? link.value : ''));
+      layout = null;
+      if (res.kind === 'ok') {
+        try {
+          const modules = QRCode.create(res.payload, { errorCorrectionLevel: design.ecc }).modules as unknown as QrModules;
+          layout = computeLayout(modules, design);
+        } catch {
+          showMsg('error', 'Ссылка слишком длинная для QR.');
+        }
+        if (layout) showMsg(msgOverride?.kind ?? (res.hint ? 'hint' : null), msgOverride?.text ?? res.hint ?? '');
+      } else if (res.kind === 'error') {
+        showMsg('error', res.message);
+      } else {
+        showMsg(msgOverride?.kind ?? null, msgOverride?.text ?? '');
+      }
+      msgOverride = null;
+      if (layout) {
+        renderToCanvas(canvas, layout, design, {}, 400);
+        canvas.classList.remove('hidden');
+        empty.classList.add('hidden');
+      } else {
+        canvas.classList.add('hidden');
+        empty.classList.remove('hidden');
+      }
+      pngBtn.disabled = svgBtn.disabled = !layout;
+
+      const p = new URLSearchParams({ t: 'sbp', ds: design.dotStyle, ey: design.eyeStyle, fg: design.fg.slice(1), bg: 'ffffff' });
+      if (link.value.trim()) p.set('d', link.value.trim());
+      if (design.frame) {
+        p.set('fr', '1');
+        p.set('ft', FRAME_TEXT);
+        p.set('fst', design.frameStyle);
+      }
+      more.href = `/free-qr-generator.html#${p.toString()}`;
+    }
+
+    let touched = false;
+    link.addEventListener('input', () => {
+      if (!touched) {
+        touched = true;
+        goal('sbp_tool_input', { via: 'paste' });
+      }
+      update();
+    });
+    frameBox.addEventListener('change', update);
+
+    $<HTMLButtonElement>('#sbp-upload').addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      file.value = '';
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      let data: string | null = null;
+      try {
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('image'));
+          img.src = url;
+        });
+        data = decodeQrFromImage(img, jsQR);
+      } catch {
+        data = null;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (!data) {
+        goal('sbp_tool_input', { via: 'upload_fail' });
+        showMsg('error', 'Не нашли QR-код на картинке. Обрежьте скриншот поближе к коду или загрузите картинку из кабинета банка.');
+        return;
+      }
+      const target = routeDecodedQr(data);
+      goal('sbp_tool_input', { via: 'upload', result: target.type });
+      if (target.type === 'pay') {
+        // Квитанция ГОСТ — это перевод по реквизитам: её место в полном генераторе (вкладка «Оплата»).
+        link.value = '';
+        const p = new URLSearchParams({ t: 'pay' });
+        const keys: Record<string, string> = {
+          'input-pay-name': 'pn', 'input-pay-acc': 'pa', 'input-pay-bic': 'pbic', 'input-pay-bank': 'pb',
+          'input-pay-corr': 'pc', 'input-pay-inn': 'pinn', 'input-pay-sum': 'ps', 'input-pay-purpose': 'pp',
+        };
+        for (const [id, v] of Object.entries(target.fields)) if (v) p.set(keys[id], v);
+        update();
+        showMsg('hint', 'Это QR с реквизитами (перевод по счёту), а не СБП. Его можно оформить в полном генераторе — ссылка ниже уже с вашими реквизитами.');
+        more.href = `/free-qr-generator.html#${p.toString()}`;
+        return;
+      }
+      link.value = target.value;
+      if (target.type !== 'sbp') {
+        msgOverride = { kind: 'hint', text: 'На картинке не QR оплаты, а обычный код — перерисуем его как есть. Проверьте, что он открывает оплату.' };
+      }
+      update();
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-sbp-color]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        design.fg = btn.dataset.sbpColor!;
+        root.querySelectorAll('[data-sbp-color]').forEach((b) => b.setAttribute('aria-checked', String(b === btn)));
+        update();
+      }),
+    );
+
+    pngBtn.addEventListener('click', async () => {
+      if (!layout) return;
+      const c = document.createElement('canvas');
+      renderToCanvas(c, layout, design, {}, 1200);
+      await deliverFile(await canvasToBlob(c, 'image/png'), 'qr-sbp.png');
+      goal('sbp_tool_download', { format: 'png' });
+    });
+
+    svgBtn.addEventListener('click', async () => {
+      if (!layout) return;
+      const blob = new Blob([renderToSvg(layout, design)], { type: 'image/svg+xml' });
+      await deliverFile(blob, 'qr-sbp.svg', false);
+      goal('sbp_tool_download', { format: 'svg' });
+    });
+
+    update();
+  }
+</script>

@@ -19,6 +19,10 @@ export const METRIKA_GOALS = {
   qrDownloadSvg: 'qr_download_svg',
   /** Генератор: смена типа данных (ссылка, Telegram, оплата…). */
   qrTypeChange: 'qr_type_change',
+  /** Генератор: распознали QR с загруженной картинки (`result`: sbp | pay | url | text | none, `from` — вкладка). */
+  qrDecode: 'qr_decode',
+  /** Генератор, вкладка «СБП»: подпись «ОПЛАТА ПО СБП» под кодом. */
+  qrSbpFrame: 'qr_sbp_frame',
   qrLogoUpload: 'qr_logo_upload',
   qrPhotoUpload: 'qr_photo_upload',
   /** Проверка jsQR предупредила, что код может плохо сканироваться. */

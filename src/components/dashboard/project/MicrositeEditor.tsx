@@ -14,6 +14,9 @@ import BusinessCardConstructor from "@/components/dashboard/BusinessCardConstruc
 import WifiConfigEditor from "@/components/dashboard/WifiConfigEditor";
 import ReviewRoutingEditor from "@/components/dashboard/ReviewRoutingEditor";
 import CustomPageEditor from "@/components/dashboard/CustomPageEditor";
+import { trackEvent } from "@/lib/track-event";
+import BlocksPageEditor, { type BlocksPageData } from "@/components/dashboard/BlocksPageEditor";
+import { PAGE_TEMPLATES, pageTemplateDoc, serializePageBlocks, type PageTemplate } from "@/lib/page-blocks";
 import FormEditor, { type FormEditState } from "@/components/dashboard/FormEditor";
 import TipsSettingsEditor, { type TipsEmployeeItem } from "@/components/dashboard/TipsSettingsEditor";
 import type { LandingTipsPayload, TipsMode } from "@/lib/tips-config";
@@ -86,6 +89,8 @@ import {
   ClipboardList,
   Banknote,
   ChevronRight,
+  ChevronLeft,
+  Download,
   Cloud,
   Home,
   Lock,
@@ -348,6 +353,9 @@ function MyPageDashboardContent() {
 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  /** Меню «Добавить блок»: корень из шести пунктов, «Страница» и «Форма» — вложенный выбор шаблона. */
+  const [addMenuView, setAddMenuView] = useState<"root" | "page" | "form">("root");
+  const [newCustomType, setNewCustomType] = useState<"LINK" | "FILE">("LINK");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1148,6 +1156,34 @@ function MyPageDashboardContent() {
     }
   };
 
+  /** Страница из блоков: после сохранения редактор перечитывает блоки — в них id форм голосований. */
+  const [blocksSaveVersion, setBlocksSaveVersion] = useState(0);
+  const handleSaveBlocksPage = async (data: BlocksPageData) => {
+    await handleSaveCustomPage(data);
+    setBlocksSaveVersion((v) => v + 1);
+  };
+  const handleAddBlocksPage = async (template: PageTemplate) => {
+    trackEvent("dash.blocks_page_created", { template: template.id, from: "microsite" });
+    await handleSaveCustomPage({
+      menuItemLabel: template.menuItemLabel,
+      title: template.menuItemLabel,
+      content: serializePageBlocks(pageTemplateDoc(template.id)),
+      type: "BLOCKS",
+      icon: template.icon,
+    });
+  };
+  /** Живое превью: правки блоков сразу в состоянии страницы. */
+  const handleBlocksPageChange = (data: BlocksPageData) => {
+    if (!data.id) return;
+    setCustomPages((prev) =>
+      prev.map((p) =>
+        p.id === data.id && (p.content !== data.content || p.title !== data.title)
+          ? { ...p, content: data.content, title: data.title, menuItemLabel: data.menuItemLabel, icon: data.icon ?? null }
+          : p,
+      ),
+    );
+  };
+
   const handleAddMenu = async () => {
     if (micrositeFrozen) return;
     setSaving(true);
@@ -1845,14 +1881,16 @@ function MyPageDashboardContent() {
                       <Button
                         variant="primary"
                         size="sm"
-                        onClick={() => setAddMenuOpen((v) => !v)}
+                        onClick={() => { setAddMenuView("root"); setAddMenuOpen((v) => !v); }}
                       >
                         <Plus className="w-4 h-4 mr-1" />
                         Добавить блок
                       </Button>
                       )}
                       {!micrositeFrozen && addMenuOpen && (
-                        <div className="absolute right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-lg shadow-lg w-[280px] py-1">
+                        <div className="absolute right-0 top-full mt-1 z-30 bg-white border border-gray-200 rounded-lg shadow-lg w-[300px] max-h-[70vh] overflow-y-auto py-1">
+                          {addMenuView === "root" && (
+                          <>
                           <button
                             type="button"
                             onClick={() => { setAddMenuOpen(false); handleAddMenu(); }}
@@ -1899,31 +1937,91 @@ function MyPageDashboardContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => { setAddMenuOpen(false); setActiveEditor("custom-new"); }}
+                            onClick={() => setAddMenuView("page")}
                             className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-50 text-left"
                           >
                             <FileText className="w-4 h-4 mt-0.5 text-indigo-600 shrink-0" />
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">Произвольная страница</div>
-                              <div className="text-xs text-gray-500">Текст, ссылка или файл</div>
+                            <div className="flex-1">
+                              <div className="text-sm font-medium text-gray-900">Страница</div>
+                              <div className="text-xs text-gray-500">Программа, спикеры, голосование, FAQ, ссылка, файл</div>
                             </div>
+                            <ChevronRight className="w-4 h-4 mt-0.5 text-gray-400 shrink-0" />
                           </button>
-                          <div className="border-t border-gray-100 my-1" />
-                          <div className="px-3 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-gray-400">Формы</div>
-                          {FORM_PRESETS.map((p) => (
+                          <button
+                            type="button"
+                            onClick={() => setAddMenuView("form")}
+                            className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-50 text-left"
+                          >
+                            <ClipboardList className="w-4 h-4 mt-0.5 text-indigo-600 shrink-0" />
+                            <div className="flex-1">
+                              <div className="text-sm font-medium text-gray-900">Форма</div>
+                              <div className="text-xs text-gray-500">Запись, регистрация, опрос, акция</div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 mt-0.5 text-gray-400 shrink-0" />
+                          </button>
+                          </>
+                          )}
+                          {addMenuView !== "root" && (
                             <button
-                              key={p.id}
                               type="button"
-                              onClick={() => { setAddMenuOpen(false); handleAddForm(p.id); }}
-                              className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-50 text-left"
+                              onClick={() => setAddMenuView("root")}
+                              className="w-full flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-gray-500 hover:text-gray-800 border-b border-gray-100 mb-1"
                             >
-                              <ClipboardList className="w-4 h-4 mt-0.5 text-indigo-600 shrink-0" />
-                              <div>
-                                <div className="text-sm font-medium text-gray-900">{p.name}</div>
-                                <div className="text-xs text-gray-500">{p.description}</div>
-                              </div>
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                              {addMenuView === "page" ? "Страница" : "Форма"}
                             </button>
-                          ))}
+                          )}
+                          {addMenuView === "page" && (
+                            <>
+                              {PAGE_TEMPLATES.map((t) => (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  onClick={() => { setAddMenuOpen(false); void handleAddBlocksPage(t); }}
+                                  className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-50 text-left"
+                                >
+                                  <span className="w-4 mt-0.5 text-sm leading-none shrink-0" aria-hidden>{t.emoji}</span>
+                                  <div>
+                                    <div className="text-sm font-medium text-gray-900">{t.name}</div>
+                                    <div className="text-xs text-gray-500">{t.description}</div>
+                                  </div>
+                                </button>
+                              ))}
+                              <div className="border-t border-gray-100 my-1" />
+                              {([
+                                { type: "LINK" as const, icon: <ExternalLink className="w-4 h-4 mt-0.5 text-indigo-600 shrink-0" />, title: "Ссылка", text: "Раздел ведёт на сайт, соцсеть, билеты" },
+                                { type: "FILE" as const, icon: <Download className="w-4 h-4 mt-0.5 text-indigo-600 shrink-0" />, title: "Файл", text: "PDF, прайс, инструкция для скачивания" },
+                              ]).map((o) => (
+                                <button
+                                  key={o.type}
+                                  type="button"
+                                  onClick={() => { setAddMenuOpen(false); setNewCustomType(o.type); setActiveEditor("custom-new"); }}
+                                  className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-50 text-left"
+                                >
+                                  {o.icon}
+                                  <div>
+                                    <div className="text-sm font-medium text-gray-900">{o.title}</div>
+                                    <div className="text-xs text-gray-500">{o.text}</div>
+                                  </div>
+                                </button>
+                              ))}
+                            </>
+                          )}
+                          {addMenuView === "form" &&
+                            FORM_PRESETS.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => { setAddMenuOpen(false); handleAddForm(p.id); }}
+                                className="w-full flex items-start gap-3 px-3 py-2 hover:bg-gray-50 text-left"
+                              >
+                                <span className="w-4 mt-0.5 text-sm leading-none shrink-0" aria-hidden>{p.emoji}</span>
+                                <div>
+                                  <div className="text-sm font-medium text-gray-900">{p.name}</div>
+                                  <div className="text-xs text-gray-500">{p.description}</div>
+                                </div>
+                              </button>
+                            ))}
                         </div>
                       )}
                     </div>
@@ -2310,9 +2408,20 @@ function MyPageDashboardContent() {
                       onSave={(data) => handleSaveForm(activeForm.id, data)}
                     />
                   )}
-                  {((activeEditor === "custom-new" && !micrositeFrozen) || activeCustomPage) && !activeExtraMenu && !activeExtraBusinessCard && !activeExtraWifi && !activeForm && (
+                  {activeCustomPage?.type === "BLOCKS" && !activeExtraMenu && !activeExtraBusinessCard && !activeExtraWifi && !activeForm && (
+                    <BlocksPageEditor
+                      key={`${activeCustomPage.id}-${blocksSaveVersion}`}
+                      initialData={activeCustomPage}
+                      forms={forms.filter((f) => f.enabled).map((f) => ({ id: f.id, title: f.title }))}
+                      onSave={handleSaveBlocksPage}
+                      onChange={handleBlocksPageChange}
+                      saving={saving}
+                    />
+                  )}
+                  {((activeEditor === "custom-new" && !micrositeFrozen) || activeCustomPage) && activeCustomPage?.type !== "BLOCKS" && !activeExtraMenu && !activeExtraBusinessCard && !activeExtraWifi && !activeForm && (
                     <CustomPageEditor
-                      key={activeEditor === "custom-new" ? "new" : activeCustomPage?.id}
+                      key={activeEditor === "custom-new" ? `new-${newCustomType}` : activeCustomPage?.id}
+                      initialType={newCustomType}
                       initialData={activeCustomPage}
                       onSave={handleSaveCustomPage}
                       saving={saving}

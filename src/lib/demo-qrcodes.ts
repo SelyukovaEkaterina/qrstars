@@ -36,7 +36,9 @@ export type DemoQrSlug =
   | "demo3-menu"
   | "demo-tips"
   | "demo-master"
-  | "demo-seller";
+  | "demo-seller"
+  | "demo-event"
+  | "demo-party";
 
 export interface DemoQrCatalogItem {
   slug: DemoQrSlug;
@@ -130,6 +132,20 @@ export const DEMO_QR_CATALOG: DemoQrCatalogItem[] = [
     title: "Страница товара для селлера",
     description: "QR на вкладыш: инструкция, поддержка, отзыв на WB и Ozon, другие товары",
     emoji: "📦",
+  },
+  {
+    slug: "demo-event",
+    mode: "LANDING",
+    title: "Сайт конференции",
+    description: "Дата, место, программа, спикеры и регистрация гостей",
+    emoji: "🎤",
+  },
+  {
+    slug: "demo-party",
+    mode: "LANDING",
+    title: "Сайт вечеринки",
+    description: "Тайминг вечера, артисты и регистрация гостей",
+    emoji: "🎉",
   },
   {
     slug: "demo2-landing",
@@ -959,3 +975,80 @@ export const demoSellerWorkingHours = {
   sat: null,
   sun: null,
 };
+
+// ── Демо мероприятий: та же сборка, что у мастера (`intent=event`), — пример честный ──
+
+/** Пример ввода в мастере. Демо и мастер строят страницу одной функцией `buildEventStarter`. */
+export const DEMO_EVENT_INPUTS = {
+  "demo-event": {
+    name: "Ресторанный маркетинг 2027",
+    input: {
+      template: "conference",
+      date: "15 марта, 10:00–18:00",
+      place: "Лофт «Кислород», Казань, ул. Баумана, 1",
+      about:
+        "Однодневная конференция для владельцев кафе и ресторанов: как привлекать гостей, собирать отзывы и возвращать постоянных.\nВход свободный по регистрации — мест 120.",
+      program:
+        "10:00 — Регистрация и кофе\n10:30 — Открытие\n11:00 — Отзывы на картах: как поднять рейтинг без накруток\n12:30 — Обед\n13:30 — Соцсети кафе: что публиковать каждую неделю\n15:00 — Панельная дискуссия владельцев\n17:00 — Нетворкинг",
+      people:
+        "Анна Смирнова — маркетолог, 10 лет в HoReCa\nИгорь Петров — шеф и совладелец двух кофеен\nМария Ковалёва — управляющая сетью ресторанов",
+    },
+    cover: "/demo/event/conference.svg",
+    /** Страницы из блоков сверх мастера — показать конструктор целиком. */
+    extraPages: [
+      {
+        key: "poll",
+        menuItemLabel: "Голосование",
+        icon: "🗳️",
+        blocks: [
+          {
+            id: "demo-event-poll",
+            type: "poll",
+            title: "Выбираем тему",
+            question: "Какую тему разобрать на следующей встрече?",
+            options: ["Доставка и агрегаторы", "Найм и обучение персонала", "Цены и себестоимость меню"],
+            multiple: false,
+            showResults: true,
+            formId: "demo-event-poll-form",
+          },
+        ],
+      },
+      {
+        key: "faq",
+        menuItemLabel: "Вопросы и ответы",
+        icon: "❓",
+        blocks: [
+          {
+            id: "demo-event-faq",
+            type: "faq",
+            title: "",
+            items: [
+              { q: "Вход платный?", a: "Нет, вход свободный по регистрации." },
+              { q: "Будет ли запись?", a: "Да, ссылку пришлём всем зарегистрированным на следующий день." },
+              { q: "Можно прийти не с начала?", a: "Да, регистрация работает весь день." },
+            ],
+          },
+          {
+            id: "demo-event-links",
+            type: "buttons",
+            title: "",
+            items: [{ label: "Чат участников в Telegram", url: "https://t.me/qrstars" }],
+          },
+        ],
+      },
+    ],
+  },
+  "demo-party": {
+    name: "Новогодняя ночь в «Кислороде»",
+    input: {
+      template: "party",
+      date: "31 декабря, 22:00",
+      place: "Лофт «Кислород», Казань, ул. Баумана, 1",
+      about: "Встречаем 2027-й: живой звук, DJ до утра, фотозона и бокал игристого в полночь.\nВход по регистрации, 18+.",
+      program: "22:00 — Сбор гостей, welcome-drink\n23:00 — Live-сет\n23:55 — Обратный отсчёт\n00:30 — DJ до утра",
+      people: "Группа «Северный ветер» — живой звук\nDJ Nova — house и диско",
+    },
+    cover: "/demo/event/party.svg",
+    extraPages: [],
+  },
+} as const;

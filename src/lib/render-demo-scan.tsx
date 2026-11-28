@@ -457,6 +457,88 @@ export async function renderDemoScan(code: string, options: DemoScanOptions = {}
       );
     }
 
+    case "demo-event":
+    case "demo-party": {
+      const MicroLandingView = (await import("@/components/scan/MicroLandingView")).default;
+      const { parseReviewRouting } = await import("@/lib/review-routing");
+      const { getPreset } = await import("@/lib/form-config");
+      const { buildEventStarter } = await import("@/lib/setup-starter-event");
+      const { DEMO_EVENT_INPUTS } = await import("@/lib/demo-qrcodes");
+      const demo = DEMO_EVENT_INPUTS[code as "demo-event" | "demo-party"];
+      const starter = buildEventStarter({ ...demo.input });
+      const preset = getPreset("event_registration")!;
+      const formId = `${code}-registration`;
+      const form = {
+        id: formId,
+        title: preset.title,
+        description: "Демо: регистрация никуда не отправится.",
+        submitLabel: preset.submitLabel,
+        successMessage: preset.successMessage,
+        enabled: true,
+        fields: preset.fields.map((f, i) => ({
+          id: `${formId}-${i}`,
+          label: f.label,
+          placeholder: f.placeholder ?? null,
+          helpText: f.helpText ?? null,
+          type: f.type,
+          required: f.required,
+          options: f.options ?? null,
+          order: i,
+        })),
+      };
+      const { serializePageBlocks, parsePageBlocks } = await import("@/lib/page-blocks");
+      const customPages = [
+        ...starter.pages.map((p) => ({
+          id: `${code}-${p.key}`,
+          menuItemLabel: p.menuItemLabel,
+          title: p.title,
+          content: p.content,
+          type: p.type as string,
+          url: null,
+          icon: p.icon,
+          enabled: true,
+        })),
+        ...demo.extraPages.map((p) => ({
+          id: `${code}-${p.key}`,
+          menuItemLabel: p.menuItemLabel,
+          title: p.menuItemLabel,
+          content: serializePageBlocks(parsePageBlocks({ blocks: p.blocks })),
+          type: "BLOCKS",
+          url: null,
+          icon: p.icon,
+          enabled: true,
+        })),
+      ];
+      return (
+        <MicroLandingView
+          establishmentName={demo.name}
+          establishmentId={code}
+          qrCodeId={code}
+          industry="OTHER"
+          pageModules={{ menu: false, review: false, businessCard: false, wifi: false, tips: false }}
+          moduleOrder={[`form-${formId}` as const, ...customPages.map((p) => `custom-${p.id}` as const)]}
+          moduleTypes={{ [`form-${formId}`]: { type: "form", instanceId: formId } }}
+          forms={[form]}
+          menu={null}
+          businessCard={null}
+          wifiConfig={null}
+          reviewRouting={parseReviewRouting(null)}
+          customPages={customPages}
+          platformUrls={{ yandexMapsUrl: null, twoGisUrl: null, avitoUrl: null }}
+          watermarkEnabled={false}
+          isDemo
+          brandColor={starter.template.brandColor}
+          pageAppearance={starter.template.pageAppearance}
+          landingSubtitle={starter.subtitle}
+          address={demo.input.place}
+          siteTemplate={starter.template.siteTemplate}
+          siteCoverUrl={demo.cover}
+          sitePublicUrl={`https://app.qrstars.ru/q/${code}`}
+          siteTemplateSwitcher
+        />
+      );
+    }
+
     case "demo-tips": {
       const TipsEmployeesView = (await import("@/components/scan/TipsEmployeesView")).default;
       return (

@@ -101,8 +101,30 @@ const scenariosClinic: DemoScenario[] = [
   },
 ];
 
+const scenariosEvent: DemoScenario[] = [
+  {
+    name: 'Регистрация гостей',
+    path: '/q/demo-form?t=event_registration&bar=0',
+    badge: 'Бесплатно · заявки в Telegram',
+    button: 'Зарегистрироваться',
+    featured: true,
+  },
+  {
+    name: 'Сайт конференции',
+    path: '/q/demo-event?bar=0',
+    badge: 'Программа, спикеры, голосование · PRO',
+    button: 'Открыть программу',
+  },
+  {
+    name: 'Сайт вечеринки',
+    path: '/q/demo-party?bar=0',
+    badge: 'Тайминг, артисты, регистрация · PRO',
+    button: 'Открыть страницу',
+  },
+];
+
 interface Vertical {
-  id: 'coffee' | 'tire' | 'clinic';
+  id: 'coffee' | 'tire' | 'clinic' | 'event';
   icon: string;
   label: string;
   scenarios: DemoScenario[];
@@ -142,6 +164,16 @@ const verticals: Vertical[] = [
     accentBadge: 'bg-sky-50 text-sky-700 border-sky-200',
     accentBtn: 'bg-sky-500 hover:bg-sky-600 shadow-sky-500/20',
     qrBadgeBg: 'bg-sky-500',
+  },
+  {
+    id: 'event',
+    icon: 'fa-calendar-days',
+    label: 'Мероприятие',
+    scenarios: scenariosEvent,
+    accentRing: 'border-fuchsia-400/30 ring-2 ring-fuchsia-500/15',
+    accentBadge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+    accentBtn: 'bg-fuchsia-600 hover:bg-fuchsia-700 shadow-fuchsia-500/20',
+    qrBadgeBg: 'bg-fuchsia-600',
   },
 ];
 

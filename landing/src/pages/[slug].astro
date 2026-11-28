@@ -11,6 +11,7 @@ import AnimatedQrPromo from '../components/AnimatedQrPromo.astro';
 import SeoCta from '../components/seo/SeoCta.astro';
 import PlanPrices from '../components/seo/PlanPrices.astro';
 import VcardQrTool from '../components/seo/VcardQrTool.astro';
+import SbpQrTool from '../components/seo/SbpQrTool.astro';
 import RelatedPages from '../components/seo/RelatedPages.astro';
 import StickyRegisterCta from '../components/seo/StickyRegisterCta.astro';
 import {
@@ -163,6 +164,7 @@ const faqPageSchema = d.faq && d.faq.length > 0 ? {
     ctaSecondaryExternal={ctaSecondaryExternal}
   >
     {d.vcardTool && <VcardQrTool slot="aside" />}
+    {d.sbpTool && <SbpQrTool slot="aside" />}
   </SeoHero>
 
   {d.prices && <PlanPrices title={d.prices.title} free={d.prices.free} pro={d.prices.pro} />}
