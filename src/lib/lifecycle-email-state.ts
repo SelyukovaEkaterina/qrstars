@@ -35,6 +35,18 @@ export interface LifecycleUserState {
   topQrMode?: string | null;
   /** Тот же QR: ссылки в письмах (короткий адрес /q/{code}, табличка для печати). */
   topQr?: { id: string; code: string; establishmentId: string | null } | null;
+  /**
+   * Самый сканируемый свой активный редирект, перед которым гость видит экран QrStars
+   * (не grandfathered, ссылка задана). Письмо `pro_offer_redirect`.
+   */
+  topRedirectQr?: {
+    id: string;
+    code: string;
+    establishmentId: string | null;
+    label: string | null;
+    redirectUrl: string | null;
+    scansCount: number;
+  } | null;
   /** Последнее действие в кабинете (`dash.*` в UserEvent) — вернулся ли человек после мастера. */
   lastDashboardActivityAt?: Date | null;
   /** Отсечка кампании: первый скан раньше этой даты письмо со скидкой не получает. */
@@ -101,6 +113,7 @@ export async function loadLifecycleUserState(userId: string): Promise<LifecycleU
     proOfferCampaignMeta,
     proIntroOffer,
     lastDashboardEvent,
+    topRedirectQr,
   ] = await Promise.all([
     prisma.establishment.count({ where: establishmentAccessWhere(userId) }),
     prisma.qRCode.count({ where: { userId } }),
@@ -149,6 +162,24 @@ export async function loadLifecycleUserState(userId: string): Promise<LifecycleU
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
+    prisma.qRCode.findFirst({
+      where: {
+        userId,
+        isActive: true,
+        mode: "REDIRECT",
+        redirectGrandfathered: false,
+        redirectUrl: { not: null },
+      },
+      orderBy: [{ scansCount: "desc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        code: true,
+        establishmentId: true,
+        label: true,
+        redirectUrl: true,
+        scansCount: true,
+      },
+    }),
   ]);
 
   const campaignStartedAt = proOfferCampaignMeta ? new Date(proOfferCampaignMeta.value) : null;
@@ -182,6 +213,7 @@ export async function loadLifecycleUserState(userId: string): Promise<LifecycleU
     topQrMode: topScannedQr?.mode ?? firstOwnedQr?.mode ?? null,
     topQr: pickQrLink(topScannedQr ?? firstOwnedQr),
     lastDashboardActivityAt: lastDashboardEvent?.createdAt ?? null,
+    topRedirectQr: topRedirectQr ?? null,
     proOfferCampaignStartedAt:
       campaignStartedAt && !Number.isNaN(campaignStartedAt.getTime()) ? campaignStartedAt : null,
     proIntroOffer: proIntroOffer

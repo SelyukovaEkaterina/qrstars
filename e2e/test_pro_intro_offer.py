@@ -66,18 +66,20 @@ def lifecycle_keys(admin_session, base_url, user_id):
     return [item["campaignKey"] for item in r.json().get("lifecycleEmails", [])]
 
 
-def prepare_qr_user(base_url, admin_session, *, first_scan_days_ago, scans, cutoff_days_ago):
+def prepare_qr_user(base_url, admin_session, *, first_scan_days_ago, scans, cutoff_days_ago, intent="reviews"):
     user, email = register(base_url)
     session = req_lib.Session()
     login(session, base_url, email, "secure123")
-    started = session.post(
-        f"{base_url}/api/setup/quick-start",
-        json={
+    payload = (
+        {"intent": "redirect", "redirectUrl": "https://t.me/offer_channel"}
+        if intent == "redirect"
+        else {
             "intent": "reviews",
             "name": "Кофейня оффера",
             "yandexMapsUrl": "https://yandex.ru/maps/org/test/123/",
-        },
+        }
     )
+    started = session.post(f"{base_url}/api/setup/quick-start", json=payload)
     assert started.status_code == 200, started.text
     now = datetime.now(timezone.utc)
     patch_user(
@@ -274,3 +276,41 @@ class TestProIntroOffer:
 
         again = run_cron(base_url)
         assert "pro_offer_d14" not in sent_keys_for(again, missed[0])
+
+
+class TestProRedirectOffer:
+    """pro_offer_redirect: свой редирект с экраном QrStars набрал 10+ сканов."""
+
+    def test_redirect_with_ten_scans_gets_offer_once_instead_of_d14(self, base_url, admin_session):
+        # 20 дней с первого скана — подходил бы и под pro_offer_d14, но письмо со скидкой одно.
+        user, _, session = prepare_qr_user(
+            base_url, admin_session, first_scan_days_ago=20, scans=12, cutoff_days_ago=40, intent="redirect"
+        )
+        cron = run_cron(base_url)
+        keys = sent_keys_for(cron, user["id"])
+        assert "pro_offer_redirect" in keys
+        assert "pro_offer_d14" not in keys
+
+        offer = session.get(f"{base_url}/api/subscription").json().get("introOffer")
+        assert offer and offer["amountRub"] == 750 and offer["code"].startswith("YEAR750-")
+
+        again = run_cron(base_url)
+        assert "pro_offer_redirect" not in sent_keys_for(again, user["id"])
+        assert "pro_offer_d14" not in sent_keys_for(again, user["id"])
+        assert lifecycle_keys(admin_session, base_url, user["id"]).count("pro_offer_redirect") == 1
+
+    def test_no_offer_below_ten_scans_for_reviews_or_paid(self, base_url, admin_session):
+        few, _, _ = prepare_qr_user(
+            base_url, admin_session, first_scan_days_ago=1, scans=9, cutoff_days_ago=40, intent="redirect"
+        )
+        review, _, _ = prepare_qr_user(
+            base_url, admin_session, first_scan_days_ago=1, scans=50, cutoff_days_ago=40
+        )
+        paid, _, _ = prepare_qr_user(
+            base_url, admin_session, first_scan_days_ago=1, scans=50, cutoff_days_ago=40, intent="redirect"
+        )
+        patch_user(admin_session, base_url, paid["id"], subscriptionPlan="PRO", subscriptionStatus="ACTIVE")
+
+        cron = run_cron(base_url)
+        for user_id in (few["id"], review["id"], paid["id"]):
+            assert "pro_offer_redirect" not in sent_keys_for(cron, user_id)

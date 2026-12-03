@@ -1,7 +1,7 @@
 import { calendarDaysSinceMsk } from "@/lib/lifecycle-email-msk";
 import type { LifecycleUserState } from "@/lib/lifecycle-email-state";
 import { isActiveUser90d, isRecentlyActive } from "@/lib/lifecycle-email-state";
-import { PRO_INTRO_OFFER } from "@/lib/plans";
+import { PRO_INTRO_OFFER, PRO_REDIRECT_OFFER } from "@/lib/plans";
 
 export type LifecycleCampaignKey =
   | "welcome"
@@ -18,7 +18,8 @@ export type LifecycleCampaignKey =
   | "feedback_d365"
   | "pro_hint_d14"
   | typeof PRO_INTRO_OFFER.campaignKey
-  | typeof PRO_INTRO_OFFER.reminderCampaignKey;
+  | typeof PRO_INTRO_OFFER.reminderCampaignKey
+  | typeof PRO_REDIRECT_OFFER.campaignKey;
 
 export interface LifecycleCampaign {
   key: LifecycleCampaignKey;
@@ -31,17 +32,52 @@ function daysSinceRegistration(state: LifecycleUserState, now?: Date): number {
   return calendarDaysSinceMsk(state.createdAt, now);
 }
 
+/** Письма, которые выдают персональный код PRO (код один на человека). */
+export const PRO_OFFER_ISSUING_KEYS: readonly string[] = [
+  PRO_INTRO_OFFER.campaignKey,
+  PRO_REDIRECT_OFFER.campaignKey,
+];
+
 export function isProIntroOfferCampaign(key: string): boolean {
-  return key === PRO_INTRO_OFFER.campaignKey || key === PRO_INTRO_OFFER.reminderCampaignKey;
+  return (
+    PRO_OFFER_ISSUING_KEYS.includes(key) || key === PRO_INTRO_OFFER.reminderCampaignKey
+  );
 }
 
-export function proIntroOfferDailyCapReached(sentToday: number): boolean {
-  return sentToday >= PRO_INTRO_OFFER.maxPerDay;
+/** Сколько новых писем кампании можно отправить за день МСК; напоминания не ограничены. */
+export function proOfferDailyCap(key: string): number | null {
+  if (key === PRO_INTRO_OFFER.campaignKey) return PRO_INTRO_OFFER.maxPerDay;
+  if (key === PRO_REDIRECT_OFFER.campaignKey) return PRO_REDIRECT_OFFER.maxPerDay;
+  return null;
+}
+
+export function proIntroOfferDailyCapReached(key: string, sentToday: number): boolean {
+  const cap = proOfferDailyCap(key);
+  return cap !== null && sentToday >= cap;
+}
+
+function hasReceivedProOffer(state: LifecycleUserState): boolean {
+  return PRO_OFFER_ISSUING_KEYS.some((key) => state.sentCampaignKeys.has(key));
+}
+
+/**
+ * Свой редирект с экраном QrStars набрал PRO_REDIRECT_OFFER.minScans сканов: в PRO экран исчезает.
+ * Без ожидания 14 дней и без отсечки по дате первого скана — старые активные коды тоже получают письмо.
+ */
+export function isProRedirectOfferEligible(state: LifecycleUserState): boolean {
+  if (state.plan !== "FREE") return false;
+  if (hasReceivedProOffer(state)) return false;
+  const qr = state.topRedirectQr;
+  if (!qr) return false;
+  return qr.scansCount >= PRO_REDIRECT_OFFER.minScans;
 }
 
 /** Скидка включается от первого скана, без верхней границы по дате регистрации. */
 export function isProIntroOfferEligible(state: LifecycleUserState, now = new Date()): boolean {
   if (state.plan !== "FREE") return false;
+  if (hasReceivedProOffer(state)) return false;
+  // Редирект с 10+ сканами получает своё письмо с тем же кодом — не два письма со скидкой.
+  if (isProRedirectOfferEligible(state)) return false;
   if (state.ownedQrCount < 1) return false;
   if (state.totalScans < PRO_INTRO_OFFER.minScans) return false;
   if (!state.firstScanAt || !state.proOfferCampaignStartedAt) return false;
@@ -51,7 +87,7 @@ export function isProIntroOfferEligible(state: LifecycleUserState, now = new Dat
 
 export function isProIntroOfferReminderDue(state: LifecycleUserState, now = new Date()): boolean {
   if (state.plan !== "FREE") return false;
-  if (!state.sentCampaignKeys.has(PRO_INTRO_OFFER.campaignKey)) return false;
+  if (!hasReceivedProOffer(state)) return false;
   const offer = state.proIntroOffer;
   if (!offer || offer.usedAt) return false;
   const msLeft = offer.expiresAt.getTime() - now.getTime();
@@ -165,8 +201,9 @@ export const LIFECYCLE_CAMPAIGNS: LifecycleCampaign[] = [
     key: "pro_hint_d14",
     isEligible: (state, now) => {
       if (state.plan !== "FREE") return false;
-      if (state.sentCampaignKeys.has(PRO_INTRO_OFFER.campaignKey)) return false;
+      if (hasReceivedProOffer(state)) return false;
       if (isProIntroOfferEligible(state, now)) return false;
+      if (isProRedirectOfferEligible(state)) return false;
       if (state.totalScans < 3) return false;
       if (state.reviewCount < 1) return false;
       return daysSinceRegistration(state, now) >= 14;
@@ -175,6 +212,10 @@ export const LIFECYCLE_CAMPAIGNS: LifecycleCampaign[] = [
   {
     key: PRO_INTRO_OFFER.campaignKey,
     isEligible: (state, now) => isProIntroOfferEligible(state, now),
+  },
+  {
+    key: PRO_REDIRECT_OFFER.campaignKey,
+    isEligible: (state) => isProRedirectOfferEligible(state),
   },
   {
     key: PRO_INTRO_OFFER.reminderCampaignKey,

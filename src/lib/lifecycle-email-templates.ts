@@ -4,6 +4,9 @@ import { createSignedFeedbackToken, getBaseUrl } from "@/lib/signed-user-token";
 import { projectQrPath, UNASSIGNED_PROJECT_ID } from "@/lib/project-routes";
 import { formatMskDayMonth } from "@/lib/lifecycle-email-msk";
 import type { LifecycleUserState } from "@/lib/lifecycle-email-state";
+import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
+import { escapeHtml } from "@/lib/report-formatting";
+import { pluralize } from "@/lib/utils";
 
 function greeting(state: LifecycleUserState): string {
   return state.name ? `${state.name}, здравствуйте!` : "Здравствуйте!";
@@ -637,6 +640,83 @@ export function renderProOfferD14Email(state: LifecycleUserState): string {
   });
 }
 
+/** Куда ведёт редирект, коротко для письма: `t.me/канал`, `site.ru/…`. */
+export function shortRedirectTarget(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    const path = u.pathname.replace(/\/+$/, "");
+    const short = path && path.length <= 24 ? `${host}${path}` : path ? `${host}/…` : host;
+    return short.length > 40 ? `${short.slice(0, 39)}…` : short;
+  } catch {
+    return null;
+  }
+}
+
+function redirectOfferQrName(state: LifecycleUserState): string {
+  const qr = state.topRedirectQr;
+  const target = shortRedirectTarget(qr?.redirectUrl);
+  if (target) return `QR-код на ${target}`;
+  if (qr?.label) return `QR-код «${qr.label}»`;
+  return "Ваш QR-код";
+}
+
+function scansPhrase(n: number): string {
+  return `${n} ${pluralize(n, "раз", "раза", "раз")}`;
+}
+
+/** pro_offer_redirect: свой редирект набрал 10+ сканов, каждый гость видел экран QrStars. */
+export function renderProOfferRedirectEmail(state: LifecycleUserState): string {
+  const offer = proOfferOrNull(state);
+  const base = getBaseUrl();
+  const amountRub = offer ? offer.amountRub : PLAN_PRICING.PRO.yearlyRub;
+  const price = formatRub(amountRub);
+  const list = offer ? formatRub(offer.listAmountRub) : formatRub(PLAN_PRICING.PRO.yearlyRub);
+  const monthlyEq = formatRub(Math.round(amountRub / 12));
+  const until = offer ? formatMskDayMonth(offer.expiresAt) : "";
+  const code = offer?.code ?? "";
+  const qr = state.topRedirectQr;
+  const scans = qr?.scansCount ?? 0;
+  const qrName = escapeHtml(redirectOfferQrName(state));
+  const sec = `${REDIRECT_INTERSTITIAL_SECONDS} ${pluralize(REDIRECT_INTERSTITIAL_SECONDS, "секунду", "секунды", "секунд")}`;
+  const card = proOfferPromoCard({ code, price, list, monthlyEq, until });
+  const terms = proOfferTermsFooter(code, price, list);
+  const qrUrl = qr
+    ? `${base}${projectQrPath(qr.establishmentId ?? UNASSIGNED_PROJECT_ID, qr.id)}`
+    : `${base}/dashboard`;
+
+  return renderEmailLayout({
+    userId: state.userId,
+    preheader: `${scansPhrase(scans)} гости ждали ${sec} на экране QrStars. В PRO переход сразу — ${price} за первый год, код до ${until}`,
+    title: `Ваш QR отсканировали ${scansPhrase(scans)}`,
+    bodyHtml: `
+      <p style="font-size:16px;color:#374151;">${greeting(state)}</p>
+      <p style="font-size:16px;color:#374151;">
+        ${qrName} работает: его отсканировали уже <strong>${scansPhrase(scans)}</strong>. Значит, код где-то висит и люди им пользуются.
+      </p>
+      <p style="font-size:16px;color:#374151;">
+        Но на бесплатном тарифе каждый из них сначала <strong>${sec} видит экран «Этот QR-код создан в QrStars»</strong> и только потом попадает на вашу ссылку. Первое, что видит ваш клиент, — чужой логотип и обратный отсчёт.
+      </p>
+      <p style="font-size:16px;color:#374151;">
+        В PRO экрана нет: человек сканирует код и сразу оказывается у вас. Напечатанный QR перепечатывать не нужно, он начнёт работать по-новому сразу после оплаты.
+      </p>
+      ${card}
+      <p style="margin:22px 0 10px;font-size:16px;font-weight:700;color:#111827;">Что ещё даст PRO этому коду:</p>
+      ${bulletList([
+        "<strong>Статистика переходов:</strong> сканы по дням и часам, города, iOS / Android — видно, какой носитель работает.",
+        "<strong>Ссылку можно менять:</strong> как и сейчас, адрес меняется в кабинете без перепечатки.",
+        "<strong>Микросайт на том же QR:</strong> если одной ссылки станет мало, код можно переключить на страницу с кнопками, прайсом и контактами.",
+      ])}
+      <p style="margin:16px 0 0;font-size:14px;color:#6b7280;">
+        Посмотреть код и его статистику: <a href="${qrUrl}" style="color:#4f46e5;">открыть в кабинете</a>.
+      </p>
+      ${terms}
+    `,
+    cta: { label: `Убрать экран QrStars за ${price}`, href: `${base}/dashboard/subscription` },
+  });
+}
+
 export function renderProOfferReminderEmail(state: LifecycleUserState): string {
   const offer = proOfferOrNull(state);
   const base = getBaseUrl();
@@ -646,7 +726,9 @@ export function renderProOfferReminderEmail(state: LifecycleUserState): string {
   const monthlyEq = formatRub(Math.round(amountRub / 12));
   const until = offer ? formatMskDayMonth(offer.expiresAt) : "";
   const code = offer?.code ?? "";
-  const profile = resolveProOfferQrProfile(state.topQrMode);
+  const profile = state.sentCampaignKeys.has("pro_offer_redirect")
+    ? "redirect"
+    : resolveProOfferQrProfile(state.topQrMode);
   const card = proOfferPromoCard({ code, price, list, monthlyEq, until });
 
   const bulletsByProfile: Record<ProOfferQrProfile, string[]> = {
@@ -708,6 +790,7 @@ export const LIFECYCLE_TEMPLATE_RENDERERS: Record<string, LifecycleTemplateRende
   pro_hint_d14: renderProHintD14Email,
   pro_offer_d14: renderProOfferD14Email,
   pro_offer_reminder: renderProOfferReminderEmail,
+  pro_offer_redirect: renderProOfferRedirectEmail,
 };
 
 export const LIFECYCLE_EMAIL_SUBJECTS: Record<
@@ -741,6 +824,12 @@ export const LIFECYCLE_EMAIL_SUBJECTS: Record<
       return `Микросайт и ваш бренд без вотермарки: PRO за ${price} вместо ${list} до ${until}`;
     }
     return `Год PRO за ${price} вместо ${list}: ротация отзывов и микросайт, до ${until}`;
+  },
+  pro_offer_redirect: (state) => {
+    const offer = state.proIntroOffer;
+    const price = offer ? formatRub(offer.amountRub) : formatRub(PLAN_PRICING.PRO.yearlyRub);
+    const scans = state.topRedirectQr?.scansCount ?? 0;
+    return `Ваш QR отсканировали ${scansPhrase(scans)} — уберите экран QrStars за ${price}`;
   },
   pro_offer_reminder: (state) => {
     const offer = state.proIntroOffer;

@@ -72,11 +72,23 @@ export const PRO_INTRO_OFFER = {
   reminderLeadDays: 2,
   minScans: 3,
   minDaysSinceFirstScan: 14,
-  /** Первое письмо и напоминание вместе, календарный день МСК. Остальные ждут следующий запуск. */
+  /** Новых писем pro_offer_d14 за календарный день МСК (напоминания не ограничены). Остальные ждут следующий запуск. */
   maxPerDay: 5,
   campaignKey: "pro_offer_d14",
   reminderCampaignKey: "pro_offer_reminder",
   codePrefix: "YEAR750",
+} as const;
+
+/**
+ * Персональная цена PRO по сканам редиректа (гипотеза H-022, с 2026-12-03): свой активный QR `REDIRECT`
+ * с экраном QrStars (не `redirectGrandfathered`) набрал minScans сканов — письмо с тем же кодом
+ * PRO_INTRO_OFFER (750 ₽ за первый год, 7 дней, напоминание). Человек получает только одно из писем
+ * со скидкой: это или `pro_offer_d14`. maxPerDay — новых писем этой кампании за день МСК.
+ */
+export const PRO_REDIRECT_OFFER = {
+  minScans: 10,
+  maxPerDay: 30,
+  campaignKey: "pro_offer_redirect",
 } as const;
 
 /** Переехавшим с Taplink (импорт в мастере визитки): первый год PRO за 900 ₽, код на тех же условиях. */

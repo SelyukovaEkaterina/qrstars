@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
 import { markFirstPaidAccess } from "@/lib/subscription-activate";
-import { PRO_INTRO_OFFER } from "@/lib/plans";
+import { PRO_INTRO_OFFER, PRO_REDIRECT_OFFER } from "@/lib/plans";
 import { PRO_OFFER_CAMPAIGN_STARTED_AT_KEY } from "@/lib/subscription-intro-offer";
 
 export async function GET(
@@ -149,7 +149,11 @@ export async function PATCH(
       await prisma.userLifecycleEmail.updateMany({
         where: {
           campaignKey: {
-            in: [PRO_INTRO_OFFER.campaignKey, PRO_INTRO_OFFER.reminderCampaignKey],
+            in: [
+              PRO_INTRO_OFFER.campaignKey,
+              PRO_INTRO_OFFER.reminderCampaignKey,
+              PRO_REDIRECT_OFFER.campaignKey,
+            ],
           },
         },
         data: { sentAt: parsed },

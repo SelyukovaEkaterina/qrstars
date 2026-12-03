@@ -66,8 +66,8 @@ describe("PRO intro offer price", () => {
     assert.equal(calcSubscriptionAmount("PRO", "yearly", 1), 990);
     assert.equal(PRO_INTRO_OFFER.validDays, 7);
     assert.equal(PRO_INTRO_OFFER.maxPerDay, 5);
-    assert.equal(proIntroOfferDailyCapReached(4), false);
-    assert.equal(proIntroOfferDailyCapReached(5), true);
+    assert.equal(proIntroOfferDailyCapReached(PRO_INTRO_OFFER.campaignKey, 4), false);
+    assert.equal(proIntroOfferDailyCapReached(PRO_INTRO_OFFER.campaignKey, 5), true);
   });
 
   it("counts the Moscow calendar day from midnight", () => {

@@ -6,6 +6,8 @@ import {
   getCampaignByKey,
   isProIntroOfferCampaign,
   isUserEligibleForLifecycle,
+  PRO_OFFER_ISSUING_KEYS,
+  proOfferDailyCap,
   proIntroOfferDailyCapReached,
   type LifecycleCampaignKey,
 } from "@/lib/lifecycle-email-campaigns";
@@ -37,14 +39,9 @@ export interface LifecycleEmailBatchResult {
 
 const BATCH_SIZE = 200;
 
-async function countProIntroOffersSentToday(now = new Date()): Promise<number> {
+async function countCampaignSentToday(campaignKey: string, now = new Date()): Promise<number> {
   return prisma.userLifecycleEmail.count({
-    where: {
-      campaignKey: {
-        in: [PRO_INTRO_OFFER.campaignKey, PRO_INTRO_OFFER.reminderCampaignKey],
-      },
-      sentAt: { gte: startOfMskDay(now) },
-    },
+    where: { campaignKey, sentAt: { gte: startOfMskDay(now) } },
   });
 }
 
@@ -104,9 +101,9 @@ export async function sendLifecycleEmail(
     };
   }
 
-  if (isProIntroOfferCampaign(campaignKey)) {
-    const sentToday = await countProIntroOffersSentToday();
-    if (proIntroOfferDailyCapReached(sentToday)) {
+  if (proOfferDailyCap(campaignKey) !== null) {
+    const sentToday = await countCampaignSentToday(campaignKey);
+    if (proIntroOfferDailyCapReached(campaignKey, sentToday)) {
       return {
         userId,
         campaignKey,
@@ -118,7 +115,7 @@ export async function sendLifecycleEmail(
   }
 
   let renderState: LifecycleUserState = state;
-  if (campaignKey === PRO_INTRO_OFFER.campaignKey) {
+  if (PRO_OFFER_ISSUING_KEYS.includes(campaignKey)) {
     const offer = await issueProIntroOffer(userId);
     if (offer.usedAt) {
       return {
@@ -230,14 +227,15 @@ export async function runLifecycleEmailBatch(): Promise<LifecycleEmailBatchResul
     }
 
     // Напоминание раньше нового оффера: у кода осталось меньше двух суток.
+    // Лимиты у кампаний свои (proOfferDailyCap), порядок важен только внутри одной кампании.
     promoQueue.sort((a, b) => {
       const rank = (key: string) => (key === PRO_INTRO_OFFER.reminderCampaignKey ? 0 : 1);
       return rank(a.key) - rank(b.key);
     });
 
-    let capFull = false;
+    const capFull = new Set<string>();
     for (const item of promoQueue) {
-      if (capFull) {
+      if (capFull.has(item.key)) {
         skipped.push({
           userId: item.userId,
           campaignKey: item.key,
@@ -248,7 +246,7 @@ export async function runLifecycleEmailBatch(): Promise<LifecycleEmailBatchResul
         continue;
       }
       const result = await sendLifecycleEmail(item.userId, item.key);
-      if (result.reason === "daily_cap") capFull = true;
+      if (result.reason === "daily_cap") capFull.add(item.key);
       if (result.status === "sent") sent.push(result);
       else if (result.status === "skipped") skipped.push(result);
       else failed.push(result);
