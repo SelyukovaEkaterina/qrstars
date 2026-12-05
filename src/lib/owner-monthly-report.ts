@@ -7,6 +7,7 @@ import { renderEmailLayout, featureBlock, reportsUnsubscribeUrl } from "@/lib/em
 import { userHasPaidFeatures } from "@/lib/subscription-utils";
 import { pluralize } from "@/lib/utils";
 import { MODE_LABELS } from "@/lib/qr-routing";
+import { startOfMskDay } from "@/lib/lifecycle-email-msk";
 import {
   getReportEmailTargets,
   getReportTelegramTargets,
@@ -441,15 +442,11 @@ export async function collectOwnerMonthlyMetrics(
   const qrs = establishmentCount > 0
     ? await prisma.qRCode.findMany({
         where: { establishmentId: { in: estIds } },
-        select: { mode: true, createdAt: true },
+        select: { mode: true },
       })
     : [];
   const qrCount = qrs.length;
   const qrModeSet = new Set(qrs.map((q) => q.mode));
-  // QR, созданные за отчётный период, — считаются активностью (первый месяц после запуска).
-  const newQrCount = qrs.filter(
-    (q) => q.createdAt >= range.from && q.createdAt <= range.to
-  ).length;
 
   // Сканы по режимам: текущий и предыдущий периоды.
   const [curModeMap, prevModeMap] = await Promise.all([
@@ -536,10 +533,10 @@ export async function collectOwnerMonthlyMetrics(
         )
       : [];
 
-  // Активность: сканы/отзывы за период ИЛИ QR, созданные за период.
-  // Старые QR без сканов не должны генерить вечные «нулевые» отчёты.
-  const hasActivity =
-    totalScans.current > 0 || reviews.count.current > 0 || newQrCount > 0;
+  // Активность: сканы или отзывы за период. Новый QR без сканов отчёт не даёт (с 2026-12-05):
+  // рассылка 2026-12-01 ушла сотням разовых регистраций из Директа, и Gmail записал нас в спам.
+  // Старые QR без сканов тем более не должны генерить «нулевые» отчёты.
+  const hasActivity = totalScans.current > 0 || reviews.count.current > 0;
 
   return {
     userId,
@@ -1044,6 +1041,19 @@ export async function sendOwnerMonthlyReport(
 
 const BATCH_SIZE = 100;
 
+/**
+ * Не больше стольких отчётов за календарный день МСК. Остальные — на следующих запусках:
+ * cron идёт 1–7 числа (`0 7 1-7 * *`), повторный запуск пропускает уже отправленных.
+ * 2026-12-01 все отчёты ушли за час (786 писем), и Gmail записал IP в спамеры.
+ */
+export const MONTHLY_REPORT_MAX_PER_DAY = 150;
+
+async function countMonthlyReportsSentToday(campaignKey: string, now = new Date()): Promise<number> {
+  return prisma.userLifecycleEmail.count({
+    where: { campaignKey, sentAt: { gte: startOfMskDay(now) } },
+  });
+}
+
 export async function sendOwnerMonthlyReports(options?: {
   /** Переопределить период в формате YYYY-MM (MSK). Для бэкфилла. */
   periodMonth?: string;
@@ -1067,6 +1077,7 @@ export async function sendOwnerMonthlyReports(options?: {
       return { ok: true, sent, skipped, failed, periodKey: range.key };
     }
 
+    let sentToday = await countMonthlyReportsSentToday(range.key);
     let cursor: string | undefined;
     for (;;) {
       const users = await prisma.user.findMany({
@@ -1079,7 +1090,12 @@ export async function sendOwnerMonthlyReports(options?: {
       if (users.length === 0) break;
 
       for (const { id: userId } of users) {
+        if (sentToday >= MONTHLY_REPORT_MAX_PER_DAY) {
+          skipped.push({ userId, status: "skipped", reason: "daily_cap" });
+          continue;
+        }
         const result = await sendOwnerMonthlyReport(userId, range, { force: options?.force });
+        if (result.status === "sent") sentToday++;
         if (result.status === "sent") sent.push(result);
         else if (result.status === "skipped") skipped.push(result);
         else failed.push(result);

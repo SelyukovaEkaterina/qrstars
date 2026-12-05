@@ -266,8 +266,8 @@ class TestMonthlyReportCron:
         assert r.json()["sentCount"] == 0
         assert r.json()["skippedCount"] >= 1
 
-    def test_new_qr_counts_as_activity(self, base_url, admin_session):
-        """QR, созданный в отчётном периоде, — активность: отчёт отправляется."""
+    def test_new_qr_without_scans_not_activity(self, base_url, admin_session):
+        """QR, созданный в отчётном периоде, но без сканов, — не активность (с 2026-12-05)."""
         user, email = _register(base_url)
         user_id = _find_user_id(admin_session, base_url, email)
         admin_session.patch(
@@ -290,7 +290,7 @@ class TestMonthlyReportCron:
         assert r.status_code == 200, r.text
 
         data = _preview(admin_session, base_url, user_id, current_period_month())
-        assert data["metrics"]["hasActivity"] is True
+        assert data["metrics"]["hasActivity"] is False
 
     def test_invalid_period_month_rejected(self, base_url, admin_session):
         user, email = _register(base_url)

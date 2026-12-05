@@ -356,6 +356,8 @@ QR-кодов внутри заведения — **без лимита** на �
 **Код**: `src/lib/lifecycle-emails.ts`, `src/lib/lifecycle-email-campaigns.ts`, `src/lib/lifecycle-email-templates.ts`, `src/lib/email-layout.ts`, `src/lib/signed-user-token.ts`.
 
 **API**: `POST /api/cron/lifecycle-emails` с `Authorization: Bearer $CRON_SECRET` (или `?secret=`).
+- **Пауза маркетинга на домен** (с 2026-12-05, `src/lib/email-suppression.ts`, `MARKETING_EMAIL_PAUSES`): после рассылки отчётов 2026-12-01 Gmail отклоняет нашу почту («550 5.7.1 likely unsolicited mail»), поэтому до 2026-12-26 на `gmail.com`/`googlemail.com` не уходят письма цепочки (включая welcome), предложения PRO и ежемесячный отчёт. Письма цепочки при этом помечаются отправленными (`reason: domain_paused`), чтобы после паузы не уйти на Gmail одной пачкой; welcome и письма с кодом PRO не помечаются (у вторых дневной лимит). Транзакционные письма (жалобы, заявки, сброс пароля, поддержка) идут как обычно. Репутация — Google Postmaster Tools (домен qrstars.ru подтверждён 2026-12-05) и `status=` в `/var/log/mail.log`. Юнит-тест `email-suppression.test.ts`.
+
 
 **Cron на VPS**: `deploy/lifecycle-emails.sh` — ежедневно 10:00 МСК: `0 7 * * * /opt/qrstars/deploy/lifecycle-emails.sh`.
 
@@ -373,14 +375,14 @@ QR-кодов внутри заведения — **без лимита** на �
 Ежемесячная сводка по сканированиям, отзывам и заказам для владельца заведений, со сравнением с прошлым месяцем (MoM). Адаптивные секции — только по тем типам QR, которые есть у владельца; промо-блоки кросс-селла («а ещё у нас есть отзывы/меню», upsell PRO).
 
 - **Период**: прошлый календарный месяц (МСК), сравнение MoM с позапрошлым. Опц. `?periodMonth=YYYY-MM` для бэкфилла.
-- **Кому**: всем владельцам с заведением и активностью (≥1 скан/отзыв/QR **за отчётный период** — старые QR без сканов «нулевые» отчёты не генерят). FREE — упрощённая версия, PRO/Сеть — полная (per-mode секции, конверсия, заказы, разбивка по точкам).
+- **Кому**: владельцам с заведением и активностью — ≥1 скан или отзыв **за отчётный период** (с 2026-12-05 новый QR без сканов не считается: рассылка 2026-12-01 ушла сотням разовых регистраций, и Gmail записал IP в спамеры). **Не больше `MONTHLY_REPORT_MAX_PER_DAY` (150) в день МСК**, остальные — на следующих запусках: cron 1–7 числа. FREE — упрощённая версия, PRO/Сеть — полная (per-mode секции, конверсия, заказы, разбивка по точкам).
 - **Каналы**: owner-level тумблеры на `User` (`reportsEmailEnabled` / `reportsTelegramEnabled` / `reportsMaxEnabled`), цели — `MessengerContact` владельца (+ email-fallback на `user.email` если `marketingEmailsEnabled`). Настраиваются в `/dashboard/settings` (блок «📋 Ежемесячный отчёт»).
 - **Отписка из письма-отчёта**: footer содержит «Отписаться от отчётов» → `GET /api/unsubscribe?token=…&type=reports` ставит `reportsEmailEnabled=false` (onboarding-отписка без `type` по-прежнему глушит только `marketingEmailsEnabled`). `?periodMonth=` невалидного месяца → 400 (`INVALID_PERIOD_MONTH`).
 - **Идемпотентность**: `UserLifecycleEmail(userId, campaignKey = "monthly_report_YYYY_MM")`. Повторный cron / гонка (unique constraint P2002) → skip `already_sent`.
 - **Источник сканов по режимам**: `DailyScanStat` JOIN `QRCode.mode` (raw SQL, все тарифы). Отзывы — `Review` (count/avg/`isNegative`/распределение [1–5★]). Заказы меню — `MenuOrder` (count/`total`/конверсия) при наличии MENU-QR. Сеть — разбивка по точкам.
 - **Код**: `src/lib/owner-monthly-report.ts` (`collectOwnerMonthlyMetrics`, `renderOwnerMonthlyReportEmail`, `renderOwnerMonthlyReportMessenger`, `sendOwnerMonthlyReports`), `src/lib/report-formatting.ts` (общие хелперы: `deltaLine`, `formatMskMonthHuman`, и т.д. — шарятся с `admin-weekly-report.ts`), `src/lib/owner-messenger-notify.ts` (`getReportEmailTargets` / `getReportTelegramTargets` / `getReportMaxTargets`).
 - **API**: `POST /api/cron/monthly-report` с `Authorization: Bearer $CRON_SECRET` (или `?secret=`); опц. `?periodMonth=`, `?userId=`, `?force=1`. Admin-only превью для дебага/e2e: `GET /api/admin/users/[id]/monthly-report-preview?periodMonth=` (метрики + emailHtml + messengerParts).
-- **Cron на VPS**: `deploy/monthly-report.sh` — 1-го числа каждого месяца 10:00 МСК: `0 7 1 * * /opt/qrstars/deploy/monthly-report.sh`. Запускать ПОСЛЕ `snapshot-scans` (04:00 МСК — снапшот за последний день прошлого месяца готов).
+- **Cron на VPS**: `deploy/monthly-report.sh` — 1–7 числа каждого месяца 10:00 МСК (TZ сервера — МСК): `0 10 1-7 * * /opt/qrstars/deploy/monthly-report.sh`; повторный запуск пропускает уже отправленных. Запускать ПОСЛЕ `snapshot-scans` (04:00 МСК — снапшот за последний день прошлого месяца готов).
 - **E2E**: `e2e/test_owner_monthly_report.py` (cron auth, идемпотентность, FREE vs PRO контент, бэкфилл, Сеть, тумблеры настроек).
 
 

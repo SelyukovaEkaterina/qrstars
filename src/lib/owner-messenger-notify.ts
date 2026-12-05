@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { marketingEmailPauseReason } from "@/lib/email-suppression";
 import type { MessengerProvider } from "@/generated/prisma/client";
 import { normalizeInviteEmail } from "@/lib/establishment-access";
 
@@ -289,9 +290,11 @@ export async function getReportEmailTargets(userId: string): Promise<string[]> {
   });
   if (!u || !u.reportsEmailEnabled) return [];
   const contacts = await getOwnerMessengerContacts(userId, "EMAIL");
-  if (contacts.length > 0) return contacts.map((c) => c.externalId);
+  // Отчёт — не обязательное письмо: на домены на паузе (Gmail, src/lib/email-suppression.ts) не шлём.
+  const allowed = (email: string) => !marketingEmailPauseReason(email);
+  if (contacts.length > 0) return contacts.map((c) => c.externalId).filter(allowed);
   // Для отчётов email-фолбэк на user.email только если не отписался от marketing.
-  return u.marketingEmailsEnabled ? [u.email] : [];
+  return u.marketingEmailsEnabled && allowed(u.email) ? [u.email] : [];
 }
 
 /** Полный набор флагов отчётов для UI настроек. */

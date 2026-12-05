@@ -20,6 +20,7 @@ import {
 import { PRO_INTRO_OFFER } from "@/lib/plans";
 import { issueProIntroOffer } from "@/lib/subscription-intro-offer";
 import type { LifecycleUserState } from "@/lib/lifecycle-email-state";
+import { marketingEmailPauseReason } from "@/lib/email-suppression";
 
 export interface LifecycleEmailSendResult {
   userId: string;
@@ -98,6 +99,24 @@ export async function sendLifecycleEmail(
       email: state.email,
       status: "skipped",
       reason: "conditions_not_met",
+    };
+  }
+
+  // Пауза на домен (Gmail после спам-блокировки 2026-12): обычные письма цепочки помечаем
+  // отправленными — иначе после паузы они уйдут на домен одной пачкой и снова уронят репутацию.
+  // Письма с кодом PRO не помечаем: у них дневной лимит, после паузы разойдутся постепенно.
+  const pauseReason = marketingEmailPauseReason(state.email);
+  if (pauseReason) {
+    if (!isProIntroOfferCampaign(campaignKey) && campaignKey !== "welcome") {
+      await recordSent(userId, campaignKey);
+    }
+    console.log(`[lifecycle-email] campaign=${campaignKey} userId=${userId} skip=${pauseReason}`);
+    return {
+      userId,
+      campaignKey,
+      email: state.email,
+      status: "skipped",
+      reason: "domain_paused",
     };
   }
 

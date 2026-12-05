@@ -150,6 +150,35 @@ class TestLifecycleEmailsCron:
         emails = get_lifecycle_emails(admin_session, base_url, user["id"])
         assert any(e["campaignKey"] == "feedback_d7" for e in emails)
 
+    def test_gmail_paused_marks_without_sending(self, base_url, admin_session):
+        """Пауза Gmail (src/lib/email-suppression.ts): письмо не уходит, но помечается,
+        чтобы после паузы не улететь на Gmail одной пачкой."""
+        import pytest
+
+        if datetime.now(timezone.utc) >= datetime(2026, 12, 25, 21, 0, tzinfo=timezone.utc):
+            pytest.skip("пауза Gmail закончилась")
+        user, _ = register_user(base_url, f"paused-{uuid.uuid4().hex[:8]}@gmail.com")
+        old_date = (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()
+        patch_r = admin_session.patch(
+            f"{base_url}/api/admin/users/{user['id']}",
+            json={"createdAt": old_date},
+        )
+        assert patch_r.status_code == 200, patch_r.text
+
+        r = run_lifecycle_cron(base_url)
+        assert r.status_code == 200
+        data = r.json()
+        sent = [i for i in data.get("sent", []) if i.get("userId") == user["id"]]
+        assert sent == []
+        paused = [
+            i for i in data.get("skipped", [])
+            if i.get("userId") == user["id"] and i.get("reason") == "domain_paused"
+        ]
+        assert any(i["campaignKey"] == "feedback_d7" for i in paused), data.get("skipped")
+        keys = [e["campaignKey"] for e in get_lifecycle_emails(admin_session, base_url, user["id"])]
+        assert "feedback_d7" in keys
+        assert "welcome" not in keys
+
     def test_unsubscribe_skips_lifecycle_cron(self, base_url, admin_session):
         user, _ = register_user(base_url)
         old_date = (datetime.now(timezone.utc) - timedelta(days=8)).isoformat()
