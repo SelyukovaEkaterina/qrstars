@@ -16,6 +16,7 @@ import VkIdLogin from "@/components/auth/VkIdLogin";
 import { rememberGeneratorStyle } from "@/components/dashboard/GeneratorStyleImporter";
 import YandexIdLogin from "@/components/auth/YandexIdLogin";
 import { REFERRAL_BONUS_DAYS } from "@/lib/referral-shared";
+import { trackMetrikaGoal } from "@/lib/track-event";
 
 function RegisterForm() {
   const router = useRouter();
@@ -49,6 +50,12 @@ function RegisterForm() {
       })
       .catch(() => {});
   }, [establishmentInvite]);
+
+  useEffect(() => {
+    // Настоящий просмотр формы регистрации. URL-цель «App: визит /register» засчитывается
+    // и на клик по ссылке на лендинге (trackLinks), поэтому для визита нужна JS-цель.
+    trackMetrikaGoal("register_view");
+  }, []);
 
   useEffect(() => {
     // Дизайн из генератора на лендинге переживает и вход через VK / Яндекс (уход со страницы).
