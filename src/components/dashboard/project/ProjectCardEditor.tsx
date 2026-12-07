@@ -12,6 +12,7 @@ import BusinessCardConstructor, {
 import BusinessCardView from "@/components/scan/BusinessCardView";
 import CardShortAddress from "@/components/dashboard/project/CardShortAddress";
 import MetrikaCounterSettings from "@/components/dashboard/project/MetrikaCounterSettings";
+import SiteAppSettings from "@/components/dashboard/project/SiteAppSettings";
 import SiteTemplatePicker from "@/components/dashboard/project/SiteTemplatePicker";
 import TaplinkImportPanel, { type TaplinkImportResult } from "@/components/dashboard/TaplinkImportPanel";
 import type { SiteTemplateId } from "@/lib/site-templates";
@@ -225,6 +226,10 @@ export default function ProjectCardEditor({
           shortSlug={metrika.slug}
           kind="card"
         />
+      )}
+
+      {metrika && initialCard && primaryQr && (
+        <SiteAppSettings hasPaidFeatures={metrika.hasPaidFeatures} shortSlug={metrika.slug} kind="card" />
       )}
 
       {cardSite && siteTemplate && initialCard && (

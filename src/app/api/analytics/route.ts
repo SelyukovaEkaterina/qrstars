@@ -259,7 +259,7 @@ export async function GET(request: Request) {
     ? await Promise.all([
         prisma.siteVisitStat.findMany({
           where: { establishmentId: { in: siteEstIds }, date: { gte: firstScanDay, lte: lastScanDay } },
-          select: { date: true, count: true },
+          select: { date: true, count: true, appPromptShown: true, appInstalls: true, appLaunches: true },
         }),
         prisma.siteVisitStat.aggregate({
           where: {
@@ -279,6 +279,12 @@ export async function GET(request: Request) {
     ? {
         total: siteVisitRows.reduce((sum, r) => sum + r.count, 0),
         previousTotal: prevSiteVisits?._sum.count ?? 0,
+        // Приложение на телефоне (PWA, PRO): показы предложения, установки, запуски со значка.
+        app: {
+          promptShown: siteVisitRows.reduce((sum, r) => sum + r.appPromptShown, 0),
+          installs: siteVisitRows.reduce((sum, r) => sum + r.appInstalls, 0),
+          launches: siteVisitRows.reduce((sum, r) => sum + r.appLaunches, 0),
+        },
         addresses: siteEstablishments.map((e) => `${e.shortSlug}${MICROSITE_HOST_SUFFIX}`),
       }
     : null;

@@ -313,6 +313,12 @@ model SiteVisitStat {
   /// Полночь МСК дня
   date            DateTime
   count           Int           @default(0)
+  /// Приложение на телефоне (PWA, `src/lib/site-app.ts`): показали предложение установить
+  appPromptShown  Int           @default(0)
+  /// Установили (Android — appinstalled, iOS — первый запуск со значка)
+  appInstalls     Int           @default(0)
+  /// Запуски со значка (раз на сессию)
+  appLaunches     Int           @default(0)
 
   @@unique([establishmentId, date])
   @@index([date])

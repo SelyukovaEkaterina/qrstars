@@ -41,6 +41,11 @@ import LandingLockedState from "@/components/scan/LandingLockedState";
 import { toPublicBusinessCard, type BusinessCardRow } from "@/lib/business-card";
 import { isMetrikaCounterId } from "@/lib/owner-metrika";
 import OwnerMetrika from "@/components/scan/OwnerMetrika";
+import SiteAppInstall from "@/components/scan/SiteAppInstall";
+import { demoScanCodeFromHost } from "@/lib/microsite-host";
+import { SITE_APP_DEMO_SLUG, siteAppShortName } from "@/lib/site-app";
+import { loadSiteAppProject } from "@/lib/site-app-server";
+import { siteAppMetadata } from "@/lib/site-app-metadata";
 
 interface ScanPageProps {
   params: Promise<{ code: string }>;
@@ -87,6 +92,13 @@ function demoEstName(slug: DemoQrSlug): string {
   return demoReviewScan.establishmentName;
 }
 
+/** Демо приложения на телефоне — только на `demo.qrstars.ru` (на app.qrstars.ru кабинет, свой origin не нужен). */
+async function demoSiteAppForRequest() {
+  const host = (await headers()).get("host");
+  if (demoScanCodeFromHost(host) !== "demo-landing") return null;
+  return loadSiteAppProject(SITE_APP_DEMO_SLUG);
+}
+
 export async function generateMetadata({ params }: ScanPageProps): Promise<Metadata> {
   const { code } = await params;
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://app.qrstars.ru";
@@ -110,10 +122,12 @@ export async function generateMetadata({ params }: ScanPageProps): Promise<Metad
     const mode = catalog?.mode || "LANDING";
     const title = scanMetaTitle(mode, estName);
     const description = scanMetaDescription(mode, estName);
+    const app = code === "demo-landing" ? await demoSiteAppForRequest() : null;
     return {
       title,
       description,
       openGraph: { title, description, type: "website", url },
+      ...(app ? siteAppMetadata(app) : {}),
     };
   }
 
@@ -356,7 +370,14 @@ async function renderScanPage({ params, searchParams }: ScanPageProps) {
     hideBar: queryValue("bar") === "0",
   });
   if (demoPage) {
-    return demoPage;
+    const app = code === "demo-landing" ? await demoSiteAppForRequest() : null;
+    if (!app) return demoPage;
+    return (
+      <>
+        {demoPage}
+        <SiteAppInstall slug={SITE_APP_DEMO_SLUG} appName={siteAppShortName(app.name)} demo />
+      </>
+    );
   }
 
   // ─── Step 1: resolve QR data (cache → minimal → mode-specific) ───────────

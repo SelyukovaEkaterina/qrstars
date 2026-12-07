@@ -2,6 +2,7 @@
 
 import { isMicrositeSlug, isReservedMicrositeSlug } from "@/lib/microsite-host";
 import MetrikaCounterSettings from "@/components/dashboard/project/MetrikaCounterSettings";
+import SiteAppSettings from "@/components/dashboard/project/SiteAppSettings";
 import { Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1638,6 +1639,15 @@ function MyPageDashboardContent() {
                     hasPaidFeatures={isPro}
                     initialCounterId={metrikaCounterId}
                     shortSlug={shortSlug || null}
+                  />
+                </div>
+              )}
+
+              {!loading && (
+                <div className="mb-6 max-w-2xl">
+                  <SiteAppSettings
+                    hasPaidFeatures={isPro}
+                    shortSlug={shortSlug && !shortSlugError ? shortSlug : null}
                   />
                 </div>
               )}

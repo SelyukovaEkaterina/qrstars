@@ -66,7 +66,13 @@ interface AnalyticsData {
   }[];
   dailyScans: { date: string; count: number; direct?: number }[];
   /** Заходы на короткий адрес проекта (не со скана QR); null — короткого адреса нет. */
-  siteVisits?: { total: number; previousTotal: number; addresses: string[] } | null;
+  siteVisits?: {
+    total: number;
+    previousTotal: number;
+    addresses: string[];
+    /** Приложение на телефоне (PWA, PRO). */
+    app?: { promptShown: number; installs: number; launches: number };
+  } | null;
   scanDayOfWeekStats: { day: string; count: number }[];
   scanHourStats: { hour: number; label: string; count: number }[];
   ratingDistribution: { rating: number; count: number }[];
@@ -995,6 +1001,17 @@ export default function EnhancedAnalytics({
                   считаются отдельно. Один визит — одна вкладка браузера.
                 </p>
               </div>
+              {siteVisits.app && siteVisits.app.promptShown + siteVisits.app.installs + siteVisits.app.launches > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 pt-3 text-sm text-gray-700">
+                  <span className="flex items-center gap-1.5 font-medium text-gray-900">
+                    <Smartphone className="w-4 h-4 text-teal-600" />
+                    Приложение на телефоне
+                  </span>
+                  <span>установили: {siteVisits.app.installs}</span>
+                  <span>открыли со значка: {siteVisits.app.launches}</span>
+                  <span className="text-gray-500">предложение увидели: {siteVisits.app.promptShown}</span>
+                </div>
+              )}
             </Card>
           )}
 

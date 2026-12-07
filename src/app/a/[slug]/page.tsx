@@ -15,6 +15,12 @@ import { buildMicrositeLandingProps, type MicrositeLandingProps } from "@/lib/mi
 import { isMetrikaCounterId } from "@/lib/owner-metrika";
 import OwnerMetrika from "@/components/scan/OwnerMetrika";
 import SiteVisitBeacon from "@/components/scan/SiteVisitBeacon";
+import SiteAppInstall from "@/components/scan/SiteAppInstall";
+import { headers } from "next/headers";
+import { micrositeSlugFromHost } from "@/lib/microsite-host";
+import { loadSiteAppProject } from "@/lib/site-app-server";
+import { siteAppMetadata } from "@/lib/site-app-metadata";
+import { siteAppShortName } from "@/lib/site-app";
 
 interface SlugPageProps {
   params: Promise<{ slug: string }>;
@@ -37,6 +43,7 @@ export async function generateMetadata({ params }: SlugPageProps): Promise<Metad
     },
   });
   if (!est) return { title: "Страница заведения" };
+  const app = await siteAppForRequest(slug);
   const url = `https://${slug}${MICROSITE_HOST_SUFFIX}`;
   const card = est._count.qrcodes === 0 ? est.businessCard : null;
   const title = card ? [card.fullName, card.title].filter(Boolean).join(" — ") : est.name;
@@ -49,7 +56,15 @@ export async function generateMetadata({ params }: SlugPageProps): Promise<Metad
     description,
     alternates: { canonical: url },
     openGraph: { title, description, url, type: card ? "profile" : "website", ...(image ? { images: [image] } : {}) },
+    ...(app ? siteAppMetadata(app) : {}),
   };
+}
+
+/** Приложение на телефоне — только на самом поддомене `{slug}.qrstars.ru` (свой origin) и только PRO / «Сеть». */
+async function siteAppForRequest(slug: string) {
+  const host = (await headers()).get("host");
+  if (micrositeSlugFromHost(host) !== slug) return null;
+  return loadSiteAppProject(slug);
 }
 
 export default async function ShortSlugPage({ params }: SlugPageProps) {
@@ -75,9 +90,11 @@ export default async function ShortSlugPage({ params }: SlugPageProps) {
 
   // Заходы по короткому адресу: свой счётчик в «Статистике» + Метрика владельца (PRO).
   const counterId = isPro && isMetrikaCounterId(estAccess.metrikaCounterId) ? estAccess.metrikaCounterId : null;
+  const app = isPro ? await siteAppForRequest(slug) : null;
   const tracking = (
     <>
       <SiteVisitBeacon slug={slug} />
+      {app && <SiteAppInstall slug={slug} appName={siteAppShortName(app.name)} />}
       {counterId && <OwnerMetrika counterId={counterId} source="direct" />}
     </>
   );

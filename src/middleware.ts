@@ -7,6 +7,7 @@ import {
   buildNoAnalyticsCookieOptions,
 } from "@/lib/analytics-exclusion";
 import { demoScanCodeFromHost, micrositeSlugFromHost } from "@/lib/microsite-host";
+import { SITE_APP_DEMO_SLUG, siteAppRewritePath } from "@/lib/site-app";
 
 function withNoAnalyticsCookie(request: NextRequest, response: NextResponse) {
   response.cookies.set(
@@ -23,6 +24,17 @@ export function middleware(request: NextRequest) {
   const host = request.headers.get("host");
   const slug = micrositeSlugFromHost(host);
   const demoCode = slug ? null : demoScanCodeFromHost(host);
+
+  // Приложение на телефоне (PWA): манифест, значки и service worker — у каждого поддомена свои.
+  if (slug || demoCode) {
+    const appPath = siteAppRewritePath(request.nextUrl.pathname, slug ?? SITE_APP_DEMO_SLUG);
+    if (appPath) {
+      const url = request.nextUrl.clone();
+      url.pathname = appPath;
+      url.search = "";
+      return NextResponse.rewrite(url);
+    }
+  }
 
   if ((slug || demoCode) && request.nextUrl.pathname === "/") {
     const url = request.nextUrl.clone();
