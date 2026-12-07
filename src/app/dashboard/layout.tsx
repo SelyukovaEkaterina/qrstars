@@ -13,6 +13,7 @@ import { orphanQrcodeWhere } from "@/lib/establishment-access";
 import GeneratorStyleImporter from "@/components/dashboard/GeneratorStyleImporter";
 import DashboardActivityTracker from "@/components/dashboard/DashboardActivityTracker";
 import { Suspense } from "react";
+import UxcheckWidget from "@/components/UxcheckWidget";
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
@@ -54,6 +55,7 @@ export default async function DashboardLayout({
   return (
     <>
       <QaModeBanner />
+      <UxcheckWidget />
       <SetupGuideRedirect />
       <DashboardActivityTracker plan={plan} />
       <Suspense fallback={null}>
