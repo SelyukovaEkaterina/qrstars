@@ -6,6 +6,7 @@ import { Crown, ExternalLink, Loader2, Smartphone } from "lucide-react";
 import Card from "@/components/ui/Card";
 import { MICROSITE_HOST_SUFFIX } from "@/lib/microsite-host";
 import { PLAN_PRICING } from "@/lib/plans";
+import SiteAppGuide from "./SiteAppGuide";
 
 interface SiteAppSettingsProps {
   projectId: string;
@@ -67,6 +68,7 @@ export default function SiteAppSettings({
             Подключить PRO
           </Link>
         </div>
+        <SiteAppGuide kind={kind} />
       </Card>
     );
   }
@@ -154,6 +156,7 @@ export default function SiteAppSettings({
           )}
         </p>
       ))}
+      <SiteAppGuide kind={kind} />
     </Card>
   );
 }
