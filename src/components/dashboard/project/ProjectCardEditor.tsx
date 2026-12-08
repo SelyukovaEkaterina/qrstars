@@ -34,7 +34,13 @@ interface ProjectCardEditorProps {
   /** Сайт-визитка для компьютера; null — у проекта микросайт, сайт строится из него. */
   cardSite?: { template: SiteTemplateId; hasPaidFeatures: boolean; frozen: boolean } | null;
   /** Своя Яндекс Метрика (PRO); null — у проекта микросайт, счётчик настраивается там. */
-  metrika?: { hasPaidFeatures: boolean; counterId: string | null; slug: string | null } | null;
+  metrika?: {
+    hasPaidFeatures: boolean;
+    counterId: string | null;
+    slug: string | null;
+    /** Приложение на телефоне (`Establishment.siteAppEnabled`). */
+    siteAppEnabled: boolean;
+  } | null;
 }
 
 export default function ProjectCardEditor({
@@ -229,7 +235,13 @@ export default function ProjectCardEditor({
       )}
 
       {metrika && initialCard && primaryQr && (
-        <SiteAppSettings hasPaidFeatures={metrika.hasPaidFeatures} shortSlug={metrika.slug} kind="card" />
+        <SiteAppSettings
+          projectId={projectId}
+          hasPaidFeatures={metrika.hasPaidFeatures}
+          initialEnabled={metrika.siteAppEnabled}
+          shortSlug={metrika.slug}
+          kind="card"
+        />
       )}
 
       {cardSite && siteTemplate && initialCard && (

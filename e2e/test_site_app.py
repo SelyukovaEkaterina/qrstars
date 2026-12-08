@@ -17,7 +17,7 @@ def _host(slug):
     return {"Host": f"{slug}.qrstars.ru", "User-Agent": BROWSER_UA}
 
 
-def _card_project_with_slug(base_url, admin_session, prefix, plan="PRO"):
+def _card_project_with_slug(base_url, admin_session, prefix, plan="PRO", enable=True):
     session, email = new_user_session(base_url, prefix)
     created = quick_start_card(session, base_url).json()
     est_id = created["establishment"]["id"]
@@ -26,6 +26,10 @@ def _card_project_with_slug(base_url, admin_session, prefix, plan="PRO"):
     slug = f"app-{uuid.uuid4().hex[:8]}"
     r = session.put(f"{base_url}/api/establishments/{est_id}/page", json={"shortSlug": slug})
     assert r.status_code == 200, r.text
+    if enable:
+        r = session.put(f"{base_url}/api/establishments/{est_id}/page", json={"siteAppEnabled": True})
+        assert r.status_code == 200, r.text
+        assert r.json()["establishment"]["siteAppEnabled"] is True
     return session, email, est_id, slug
 
 
@@ -132,3 +136,39 @@ def test_app_events_in_stats(base_url, admin_session):
         assert r.json()["siteVisits"]["total"] == 0
     finally:
         reset_user_to_free(admin_session, base_url, email=email)
+
+
+def test_site_app_off_by_default_and_toggle(base_url, admin_session):
+    """Галочка «Приложение на телефоне»: по умолчанию выключена, без неё манифеста и значков нет."""
+    session, email, est_id, slug = _card_project_with_slug(base_url, admin_session, "siteapp-toggle", enable=False)
+    url = f"{base_url}/api/establishments/{est_id}/page"
+    try:
+        assert session.get(url).json()["establishment"]["siteAppEnabled"] is False
+        page = requests.get(f"{base_url}/", headers=_host(slug))
+        assert page.status_code == 200
+        assert 'rel="manifest"' not in page.text
+        assert requests.get(f"{base_url}/manifest.webmanifest", headers=_host(slug)).status_code == 404
+        assert requests.get(f"{base_url}/app-icon-192.png", headers=_host(slug)).status_code == 404
+
+        assert session.put(url, json={"siteAppEnabled": "yes"}).status_code == 400
+
+        assert session.put(url, json={"siteAppEnabled": True}).status_code == 200
+        assert requests.get(f"{base_url}/manifest.webmanifest", headers=_host(slug)).status_code == 200
+        assert 'rel="manifest"' in requests.get(f"{base_url}/", headers=_host(slug)).text
+
+        assert session.put(url, json={"siteAppEnabled": False}).status_code == 200
+        assert requests.get(f"{base_url}/manifest.webmanifest", headers=_host(slug)).status_code == 404
+        assert 'rel="manifest"' not in requests.get(f"{base_url}/", headers=_host(slug)).text
+    finally:
+        reset_user_to_free(admin_session, base_url, email=email)
+
+
+def test_free_cannot_enable_site_app(base_url, admin_session):
+    session, email = new_user_session(base_url, "siteapp-free-toggle")
+    est_id = quick_start_card(session, base_url).json()["establishment"]["id"]
+    url = f"{base_url}/api/establishments/{est_id}/page"
+    r = session.put(url, json={"siteAppEnabled": True})
+    assert r.status_code == 403, r.text
+    assert r.json().get("upgradeRequired") == "PRO"
+    # Выключить можно на любом тарифе.
+    assert session.put(url, json={"siteAppEnabled": False}).status_code == 200

@@ -1,13 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Crown, ExternalLink, Smartphone } from "lucide-react";
+import { Crown, ExternalLink, Loader2, Smartphone } from "lucide-react";
 import Card from "@/components/ui/Card";
 import { MICROSITE_HOST_SUFFIX } from "@/lib/microsite-host";
 import { PLAN_PRICING } from "@/lib/plans";
 
 interface SiteAppSettingsProps {
+  projectId: string;
   hasPaidFeatures: boolean;
+  /** `Establishment.siteAppEnabled`: по умолчанию выключено, владелец включает сам. */
+  initialEnabled: boolean;
   /** Короткий адрес проекта: приложение ставится только с него. */
   shortSlug: string | null;
   /** «микросайт» или «визитка» — только для текстов. */
@@ -17,10 +21,20 @@ interface SiteAppSettingsProps {
 const DEMO_URL = `https://demo${MICROSITE_HOST_SUFFIX}`;
 
 /**
- * «Приложение на телефоне» (PRO / «Сеть»): настроек нет — работает само на коротком адресе.
- * Блок объясняет, что видит гость, и продаёт PRO на FREE. Логика — `SiteAppInstall`, `src/lib/site-app.ts`.
+ * «Приложение на телефоне» (PRO / «Сеть»): галочка `siteAppEnabled` (по умолчанию выключена) — на коротком адресе
+ * появляются значок, офлайн-копия и предложение добавить на экран. На FREE — апселл.
+ * Логика у гостя — `SiteAppInstall`, `src/lib/site-app.ts`.
  */
-export default function SiteAppSettings({ hasPaidFeatures, shortSlug, kind = "microsite" }: SiteAppSettingsProps) {
+export default function SiteAppSettings({
+  projectId,
+  hasPaidFeatures,
+  initialEnabled,
+  shortSlug,
+  kind = "microsite",
+}: SiteAppSettingsProps) {
+  const [enabled, setEnabled] = useState(initialEnabled);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const what = kind === "card" ? "визитку" : "сайт";
   const content = kind === "card" ? "услуги, цены и контакты" : "меню, цены и контакты";
 
@@ -54,29 +68,64 @@ export default function SiteAppSettings({ hasPaidFeatures, shortSlug, kind = "mi
     );
   }
 
+  const toggle = async (next: boolean) => {
+    setEnabled(next);
+    setSaving(true);
+    setError("");
+    const res = await fetch(`/api/establishments/${projectId}/page`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ siteAppEnabled: next }),
+    }).catch(() => null);
+    setSaving(false);
+    if (!res?.ok) {
+      setEnabled(!next);
+      const json = await res?.json().catch(() => null);
+      setError(json?.error || "Не удалось сохранить, попробуйте ещё раз");
+    }
+  };
+
   const address = shortSlug ? `${shortSlug}${MICROSITE_HOST_SUFFIX}` : null;
   return (
     <Card className="p-4">
-      <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-        <Smartphone className="h-4 w-4 text-indigo-600" />
-        Приложение на телефоне
-        {address && (
-          <span className="ml-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">включено</span>
-        )}
-      </p>
-      {address ? (
-        <div className="mt-1 space-y-1.5 text-sm text-gray-600">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input
+          type="checkbox"
+          checked={enabled}
+          disabled={saving}
+          onChange={(e) => toggle(e.target.checked)}
+          className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+          data-testid="site-app-toggle"
+        />
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+            <Smartphone className="h-4 w-4 text-indigo-600" />
+            Приложение на телефоне
+            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />}
+            {enabled && address && !saving && (
+              <span className="ml-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">включено</span>
+            )}
+          </span>
+          <span className="mt-1 block text-sm text-gray-600">
+            Клиенты смогут добавить ваш{kind === "card" ? "у" : ""} {what} на экран телефона значком, а {content} будут
+            открываться даже без интернета.
+          </span>
+        </span>
+      </label>
+      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {enabled && (address ? (
+        <div className="mt-2 space-y-1.5 pl-8 text-sm text-gray-600">
           <p>
             Кто откроет{" "}
             <a href={`https://${address}`} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
               {address}
             </a>{" "}
             с телефона второй раз, увидит предложение добавить {what} на экран. Значок — ваш логотип
-            {kind === "card" ? " или фото" : ""}, без интернета открывается последняя загруженная версия: {content}.
+            {kind === "card" ? " или фото" : ""}, без интернета открывается последняя загруженная версия.
           </p>
           <p className="text-xs text-gray-500">
-            Сколько человек установили и открыли со значка — в «Статистике». Подскажите клиентам на табличке или в
-            сторис: «Добавьте нас на экран телефона».{" "}
+            Сколько человек установили и открыли со значка — в «Статистике». Снимете галочку — значок у клиентов
+            останется, но будет открывать обычную страницу, без офлайн-копии.{" "}
             <a
               href={DEMO_URL}
               target="_blank"
@@ -89,11 +138,11 @@ export default function SiteAppSettings({ hasPaidFeatures, shortSlug, kind = "mi
           </p>
         </div>
       ) : (
-        <p className="mt-1 text-sm text-gray-600">
-          Задайте короткий адрес {kind === "card" ? "визитки" : "страницы"} выше — приложение ставится с адреса вида
-          имя{MICROSITE_HOST_SUFFIX}: значок с вашим логотипом на экране телефона, {content} без интернета.
+        <p className="mt-2 pl-8 text-sm text-amber-700">
+          Задайте короткий адрес {kind === "card" ? "визитки" : "страницы"} выше — приложение ставится только с адреса
+          вида имя{MICROSITE_HOST_SUFFIX}.
         </p>
-      )}
+      ))}
     </Card>
   );
 }

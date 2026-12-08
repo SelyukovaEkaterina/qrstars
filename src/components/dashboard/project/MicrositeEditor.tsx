@@ -297,6 +297,7 @@ function MyPageDashboardContent() {
   const [shortSlugSaving, setShortSlugSaving] = useState(false);
   const [shortSlugError, setShortSlugError] = useState("");
   const [metrikaCounterId, setMetrikaCounterId] = useState<string | null>(null);
+  const [siteAppEnabled, setSiteAppEnabled] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
 
@@ -462,6 +463,7 @@ function MyPageDashboardContent() {
     setShortSlug(est.shortSlug || "");
     setShortSlugError("");
     setMetrikaCounterId(est.metrikaCounterId ?? null);
+    setSiteAppEnabled(!!est.siteAppEnabled);
     setExtraMenus(est.extraMenus || []);
     setExtraBusinessCards(est.extraBusinessCards || []);
     setExtraWifiConfigs(est.extraWifiConfigs || []);
@@ -1646,7 +1648,10 @@ function MyPageDashboardContent() {
               {!loading && (
                 <div className="mb-6 max-w-2xl">
                   <SiteAppSettings
+                    key={`${establishmentId}:${siteAppEnabled}:${isPro}`}
+                    projectId={establishmentId}
                     hasPaidFeatures={isPro}
+                    initialEnabled={siteAppEnabled}
                     shortSlug={shortSlug && !shortSlugError ? shortSlug : null}
                   />
                 </div>

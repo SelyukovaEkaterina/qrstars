@@ -16,6 +16,7 @@ import { isMetrikaCounterId } from "@/lib/owner-metrika";
 import OwnerMetrika from "@/components/scan/OwnerMetrika";
 import SiteVisitBeacon from "@/components/scan/SiteVisitBeacon";
 import SiteAppInstall from "@/components/scan/SiteAppInstall";
+import SiteAppCleanup from "@/components/scan/SiteAppCleanup";
 import { headers } from "next/headers";
 import { micrositeSlugFromHost } from "@/lib/microsite-host";
 import { loadSiteAppProject } from "@/lib/site-app-server";
@@ -60,10 +61,16 @@ export async function generateMetadata({ params }: SlugPageProps): Promise<Metad
   };
 }
 
-/** Приложение на телефоне — только на самом поддомене `{slug}.qrstars.ru` (свой origin) и только PRO / «Сеть». */
+async function onOwnSubdomain(slug: string) {
+  return micrositeSlugFromHost((await headers()).get("host")) === slug;
+}
+
+/**
+ * Приложение на телефоне — только на самом поддомене `{slug}.qrstars.ru` (свой origin), только PRO / «Сеть»
+ * и только если владелец включил галочку.
+ */
 async function siteAppForRequest(slug: string) {
-  const host = (await headers()).get("host");
-  if (micrositeSlugFromHost(host) !== slug) return null;
+  if (!(await onOwnSubdomain(slug))) return null;
   return loadSiteAppProject(slug);
 }
 
@@ -91,10 +98,12 @@ export default async function ShortSlugPage({ params }: SlugPageProps) {
   // Заходы по короткому адресу: свой счётчик в «Статистике» + Метрика владельца (PRO).
   const counterId = isPro && isMetrikaCounterId(estAccess.metrikaCounterId) ? estAccess.metrikaCounterId : null;
   const app = isPro ? await siteAppForRequest(slug) : null;
+  const cleanupApp = !app && (await onOwnSubdomain(slug));
   const tracking = (
     <>
       <SiteVisitBeacon slug={slug} />
       {app && <SiteAppInstall slug={slug} appName={siteAppShortName(app.name)} />}
+      {cleanupApp && <SiteAppCleanup />}
       {counterId && <OwnerMetrika counterId={counterId} source="direct" />}
     </>
   );

@@ -33,6 +33,7 @@ export default async function ProjectCardPage({
       shortSlug: true,
       siteTemplate: true,
       metrikaCounterId: true,
+      siteAppEnabled: true,
       industry: true,
       _count: { select: { qrcodes: { where: { mode: "LANDING" } } } },
       businessCard: { include: { contactMessenger: true } },
@@ -90,7 +91,12 @@ export default async function ProjectCardPage({
           }
           metrika={
             est._count.qrcodes === 0
-              ? { hasPaidFeatures, counterId: est.metrikaCounterId, slug: est.shortSlug }
+              ? {
+                  hasPaidFeatures,
+                  counterId: est.metrikaCounterId,
+                  slug: est.shortSlug,
+                  siteAppEnabled: est.siteAppEnabled,
+                }
               : null
           }
         />

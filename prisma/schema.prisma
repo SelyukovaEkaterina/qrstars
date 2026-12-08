@@ -193,6 +193,8 @@ model Establishment {
   siteTemplate    String?
   /// Номер счётчика Яндекс Метрики владельца (PRO/«Сеть», `src/lib/owner-metrika.ts`)
   metrikaCounterId String?
+  /// Приложение на телефоне (PWA, PRO): владелец включает галочкой в микросайте / визитке, по умолчанию выключено
+  siteAppEnabled  Boolean  @default(false)
 
   legalName       String?
   inn             String?

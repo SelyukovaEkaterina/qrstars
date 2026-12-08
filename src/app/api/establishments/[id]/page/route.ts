@@ -143,6 +143,7 @@ export async function GET(_request: Request, context: RouteContext) {
       siteTemplate: establishment.siteTemplate,
       siteTemplateResolved: resolveSiteTemplate(establishment.siteTemplate, establishment.industry),
       metrikaCounterId: establishment.metrikaCounterId,
+      siteAppEnabled: establishment.siteAppEnabled,
       menu: establishment.menu ? sanitizeMenuForClient(establishment.menu) : null,
       businessCard: establishment.businessCard,
       wifiConfig: establishment.wifiConfig,
@@ -299,6 +300,19 @@ export async function PUT(request: Request, context: RouteContext) {
     }
     data.metrikaCounterId = counterId;
   }
+  if (body.siteAppEnabled !== undefined) {
+    if (typeof body.siteAppEnabled !== "boolean") {
+      return NextResponse.json({ error: "siteAppEnabled: ожидается true или false" }, { status: 400 });
+    }
+    // Включить — PRO / «Сеть» владельца проекта; выключить можно всегда.
+    if (body.siteAppEnabled && !establishment.siteAppEnabled && !(await establishmentHasPaidFeatures(id))) {
+      return NextResponse.json(
+        { error: "Приложение на телефоне доступно на тарифах PRO и «Сеть»", upgradeRequired: "PRO" },
+        { status: 403 }
+      );
+    }
+    data.siteAppEnabled = body.siteAppEnabled;
+  }
   if (body.landingTipsType !== undefined) data.landingTipsType = body.landingTipsType || null;
   if (body.landingTipsPhone !== undefined) data.landingTipsPhone = body.landingTipsPhone || null;
   if (body.landingTipsBankName !== undefined) data.landingTipsBankName = body.landingTipsBankName || null;
@@ -383,6 +397,7 @@ export async function PUT(request: Request, context: RouteContext) {
       siteTemplate: updated.siteTemplate,
       siteTemplateResolved: resolveSiteTemplate(updated.siteTemplate, updated.industry),
       metrikaCounterId: updated.metrikaCounterId,
+      siteAppEnabled: updated.siteAppEnabled,
       menu: updated.menu,
       businessCard: updated.businessCard,
       wifiConfig: updated.wifiConfig,

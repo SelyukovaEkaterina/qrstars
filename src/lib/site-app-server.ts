@@ -17,7 +17,8 @@ export interface SiteAppProject {
 }
 
 /**
- * Проект для приложения на коротком адресе или null, если приложения нет (адрес не найден или нет PRO / «Сети»).
+ * Проект для приложения на коротком адресе или null, если приложения нет (адрес не найден, владелец не включил
+ * галочку «Приложение на телефоне» или нет PRO / «Сети»).
  * `demo` — демо-микросайт кофейни (`demo.qrstars.ru`).
  */
 export const loadSiteAppProject = cache(async (slug: string): Promise<SiteAppProject | null> => {
@@ -41,12 +42,13 @@ export const loadSiteAppProject = cache(async (slug: string): Promise<SiteAppPro
       brandColor: true,
       pageAppearance: true,
       landingTheme: true,
+      siteAppEnabled: true,
       businessCard: { select: { fullName: true, title: true, avatarUrl: true } },
       user: { select: { subscriptions: { where: { status: "ACTIVE" }, select: { plan: true }, take: 1 } } },
       _count: { select: { qrcodes: { where: { isActive: true, mode: "LANDING" } } } },
     },
   });
-  if (!est || !hasPaidFeatures(est.user.subscriptions[0]?.plan)) return null;
+  if (!est || !est.siteAppEnabled || !hasPaidFeatures(est.user.subscriptions[0]?.plan)) return null;
 
   const brand = resolveBrandSettings(est);
   // Как страница короткого адреса: визитка без микросайта открывается сама.
