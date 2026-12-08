@@ -16,6 +16,8 @@ interface SiteAppSettingsProps {
   shortSlug: string | null;
   /** «микросайт» или «визитка» — только для текстов. */
   kind?: "microsite" | "card";
+  /** Короткий адрес задаётся в другом блоке (у микросайта — в свёрнутом «Оформлении»): кнопка его открывает. */
+  onSetAddress?: () => void;
 }
 
 const DEMO_URL = `https://demo${MICROSITE_HOST_SUFFIX}`;
@@ -31,6 +33,7 @@ export default function SiteAppSettings({
   initialEnabled,
   shortSlug,
   kind = "microsite",
+  onSetAddress,
 }: SiteAppSettingsProps) {
   const [enabled, setEnabled] = useState(initialEnabled);
   const [saving, setSaving] = useState(false);
@@ -139,8 +142,16 @@ export default function SiteAppSettings({
         </div>
       ) : (
         <p className="mt-2 pl-8 text-sm text-amber-700">
-          Задайте короткий адрес {kind === "card" ? "визитки" : "страницы"} выше — приложение ставится только с адреса
-          вида имя{MICROSITE_HOST_SUFFIX}.
+          Задайте короткий адрес {kind === "card" ? "визитки" : "страницы"}
+          {onSetAddress ? " в «Оформлении»" : " выше"} — приложение ставится только с адреса вида имя{MICROSITE_HOST_SUFFIX}.
+          {onSetAddress && (
+            <>
+              {" "}
+              <button type="button" onClick={onSetAddress} className="font-medium text-indigo-600 hover:underline">
+                Задать адрес
+              </button>
+            </>
+          )}
         </p>
       ))}
     </Card>

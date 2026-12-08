@@ -225,20 +225,20 @@ export default function ProjectCardEditor({
       )}
 
       {metrika && initialCard && primaryQr && (
-        <MetrikaCounterSettings
+        <SiteAppSettings
           projectId={projectId}
           hasPaidFeatures={metrika.hasPaidFeatures}
-          initialCounterId={metrika.counterId}
+          initialEnabled={metrika.siteAppEnabled}
           shortSlug={metrika.slug}
           kind="card"
         />
       )}
 
       {metrika && initialCard && primaryQr && (
-        <SiteAppSettings
+        <MetrikaCounterSettings
           projectId={projectId}
           hasPaidFeatures={metrika.hasPaidFeatures}
-          initialEnabled={metrika.siteAppEnabled}
+          initialCounterId={metrika.counterId}
           shortSlug={metrika.slug}
           kind="card"
         />

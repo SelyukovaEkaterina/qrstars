@@ -1532,6 +1532,18 @@ function MyPageDashboardContent() {
               </div>
             )}
 
+            {/* Приложение на телефоне — отдельно от «Оформления», чтобы галочку было видно сразу. */}
+            {!loading && (
+              <SiteAppSettings
+                key={`${establishmentId}:${siteAppEnabled}:${isPro}`}
+                projectId={establishmentId}
+                hasPaidFeatures={isPro}
+                initialEnabled={siteAppEnabled}
+                shortSlug={shortSlug && !shortSlugError ? shortSlug : null}
+                onSetAddress={() => setAppearanceOpen(true)}
+              />
+            )}
+
             {/* APPEARANCE_START */}
             <Card>
               <button
@@ -1641,18 +1653,6 @@ function MyPageDashboardContent() {
                     hasPaidFeatures={isPro}
                     initialCounterId={metrikaCounterId}
                     shortSlug={shortSlug || null}
-                  />
-                </div>
-              )}
-
-              {!loading && (
-                <div className="mb-6 max-w-2xl">
-                  <SiteAppSettings
-                    key={`${establishmentId}:${siteAppEnabled}:${isPro}`}
-                    projectId={establishmentId}
-                    hasPaidFeatures={isPro}
-                    initialEnabled={siteAppEnabled}
-                    shortSlug={shortSlug && !shortSlugError ? shortSlug : null}
                   />
                 </div>
               )}
