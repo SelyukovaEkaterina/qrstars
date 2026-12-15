@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BarChart3, Check, ChevronDown, Crown, ExternalLink } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { MICROSITE_HOST_SUFFIX } from "@/lib/microsite-host";
-import { METRIKA_COUNTER_INPUT_ERROR, parseMetrikaCounterInput } from "@/lib/owner-metrika";
+import { METRIKA_COUNTER_INPUT_ERROR, METRIKA_SETTINGS_ANCHOR, parseMetrikaCounterInput } from "@/lib/owner-metrika";
 import { PLAN_PRICING } from "@/lib/plans";
 
 interface MetrikaCounterSettingsProps {
@@ -17,6 +17,23 @@ interface MetrikaCounterSettingsProps {
   shortSlug?: string | null;
   /** «микросайт» или «визитка» — только для текстов. */
   kind?: "microsite" | "card";
+}
+
+/**
+ * Редакторы рисуют блок после загрузки данных, поэтому браузер к якорю не прокручивает —
+ * делаем это сами и на пару секунд подсвечиваем блок.
+ */
+function useScrollToAnchor() {
+  useEffect(() => {
+    if (window.location.hash !== `#${METRIKA_SETTINGS_ANCHOR}`) return;
+    const el = document.getElementById(METRIKA_SETTINGS_ANCHOR);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const cls = ["ring-2", "ring-indigo-400", "ring-offset-2"];
+    el.classList.add(...cls);
+    const t = window.setTimeout(() => el.classList.remove(...cls), 2500);
+    return () => window.clearTimeout(t);
+  }, []);
 }
 
 /**
@@ -38,11 +55,13 @@ export default function MetrikaCounterSettings({
   const [helpOpen, setHelpOpen] = useState(!initialCounterId);
 
   const pageWord = kind === "card" ? "визитки" : "микросайта";
+  useScrollToAnchor();
 
   // Без PRO — промо. Счётчик, подключённый на PRO, остаётся виден: его можно только отключить.
   if (!hasPaidFeatures && !initialCounterId) {
     const price = PLAN_PRICING.PRO.yearlyRub.toLocaleString("ru-RU");
     return (
+      <div id={METRIKA_SETTINGS_ANCHOR} className="scroll-mt-20 rounded-xl transition-shadow">
       <Card className="border-indigo-200 bg-indigo-50/60 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
@@ -64,6 +83,7 @@ export default function MetrikaCounterSettings({
           </Link>
         </div>
       </Card>
+      </div>
     );
   }
 
@@ -103,6 +123,7 @@ export default function MetrikaCounterSettings({
   const dirty = value.trim() !== (saved ?? "");
 
   return (
+    <div id={METRIKA_SETTINGS_ANCHOR} className="scroll-mt-20 rounded-xl transition-shadow">
     <Card className="p-4">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
         <BarChart3 className="h-4 w-4 text-indigo-600" />
@@ -229,5 +250,6 @@ export default function MetrikaCounterSettings({
         </div>
       )}
     </Card>
+    </div>
   );
 }

@@ -45,3 +45,6 @@ export const METRIKA_COUNTER_INPUT_ERROR =
 
 /** Событие, которое шлют страницы гостя при переходе между разделами (микросайт). */
 export const OWNER_METRIKA_SECTION_EVENT = "qrstars:section-view";
+
+/** Якорь блока настроек в кабинете: «Статистика» ссылается на `…/page#metrika` или `…/card#metrika`. */
+export const METRIKA_SETTINGS_ANCHOR = "metrika";

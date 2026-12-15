@@ -4,11 +4,12 @@ import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { sessionUserId } from "@/lib/session-user";
 import { canAccessAnalytics, requireEstablishmentAccess } from "@/lib/establishment-access";
-import { isUnassignedProjectId, projectQrcodesPath } from "@/lib/project-routes";
+import { isUnassignedProjectId, projectCardPath, projectPagePath, projectQrcodesPath } from "@/lib/project-routes";
+import { METRIKA_SETTINGS_ANCHOR } from "@/lib/owner-metrika";
 import EnhancedAnalytics from "@/components/dashboard/EnhancedAnalytics";
 import BasicAnalytics from "@/components/dashboard/BasicAnalytics";
 import Link from "next/link";
-import { Crown } from "lucide-react";
+import { BarChart3, ChevronRight, Crown, ExternalLink } from "lucide-react";
 
 export default async function ProjectStatsPage({
   params,
@@ -34,6 +35,8 @@ export default async function ProjectStatsPage({
       select: {
         id: true,
         name: true,
+        metrikaCounterId: true,
+        businessCard: { select: { id: true } },
         // BasicAnalytics считает распределение и динамику на клиенте —
         // берём только нужные поля, без текстов отзывов.
         reviews: {
@@ -55,6 +58,14 @@ export default async function ProjectStatsPage({
   ]);
   if (!establishment) notFound();
 
+  // Блок «Своя Яндекс Метрика» живёт в редакторе микросайта, а у визитки без микросайта —
+  // в редакторе визитки (там же условие показа: визитка и её QR, нет LANDING).
+  const hasLanding = establishment.qrcodes.some((q) => q.mode === "LANDING");
+  const metrikaInCard =
+    !hasLanding && !!establishment.businessCard && establishment.qrcodes.some((q) => q.mode === "BUSINESS_CARD");
+  const metrikaSettingsHref = `${metrikaInCard ? projectCardPath(projectId) : projectPagePath(projectId)}#${METRIKA_SETTINGS_ANCHOR}`;
+  const counterId = establishment.metrikaCounterId;
+
   return (
     <div className="flex bg-gray-50">
       <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
@@ -63,6 +74,44 @@ export default async function ProjectStatsPage({
             <h1 className="text-2xl font-bold text-gray-900">Статистика</h1>
             <p className="text-gray-500 mt-1">Сканирования, переходы и оценки проекта</p>
           </div>
+          <div className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex min-w-0 items-start gap-2 text-gray-700">
+              <BarChart3 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+              <span>
+                {counterId && isPro ? (
+                  <>
+                    Своя Яндекс Метрика подключена: счётчик <span className="font-mono">{counterId}</span>
+                  </>
+                ) : counterId ? (
+                  <>Своя Яндекс Метрика: счётчик {counterId} не работает, пока не продлён PRO</>
+                ) : (
+                  <>
+                    Нужны подробные отчёты? Подключите свою Яндекс Метрику к страницам проекта
+                    {isPro ? "" : " (PRO)"}
+                  </>
+                )}
+              </span>
+            </p>
+            <div className="flex shrink-0 items-center gap-4 pl-6 sm:pl-0">
+              {counterId && isPro && (
+                <a
+                  href={`https://metrika.yandex.ru/dashboard?id=${counterId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700"
+                >
+                  Отчёты <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+              <Link
+                href={metrikaSettingsHref}
+                className="inline-flex items-center gap-0.5 font-medium text-indigo-600 hover:text-indigo-700"
+              >
+                {counterId ? "Настроить" : "Подключить"} <ChevronRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+
           {isPro ? (
             <EnhancedAnalytics lockedEstablishmentId={projectId} title={null} />
           ) : (
