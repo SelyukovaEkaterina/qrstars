@@ -1,11 +1,11 @@
 ---
 id: H-025
 title: Предложение PRO на финале мастера, сразу после создания QR
-status: planned
+status: running
 area: monetization
 created: 2026-12-23
 updated: 2026-12-23
-started:
+started: 2026-12-23
 metric: доля новых регистраций, открывших «Тариф и оплата» (`dash.section_viewed`, section=subscription) и оплативших PRO; показы `dash.paywall_viewed` с feature `setup-*`, клики `dash.upgrade_clicked` с place `setup-*`, отказы `setup.next_step_clicked` с destination `pro_declined`
 baseline: регистрации 15.11–22.12.2026 — 1 117, открыли тарифы 36 (3,2%), нажали «Оплатить» 7, оплатили 5 (0,45%)
 target: тарифы открывают ≥8% новых регистраций, оплачивают ≥1%; доля скачавших QR в мастере не падает
