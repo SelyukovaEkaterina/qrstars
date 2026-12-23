@@ -182,7 +182,19 @@ function isHarmless(error: unknown): boolean {
     if (m && parseInt(m[1], 10) < 500) return true;
   }
   if (typeof digest === "string" && digest.startsWith("NEXT_NOT_FOUND")) return true;
+  if (isClientAbort(error)) return true;
   return false;
+}
+
+/**
+ * Клиент закрыл соединение, пока сервер читал тело запроса (закрыл вкладку,
+ * пропала сеть посреди загрузки файла). Node бросает `Error: aborted`
+ * с code `ECONNRESET` из `abortIncoming` — это не сбой сервера.
+ */
+export function isClientAbort(error: unknown): boolean {
+  const e = error as { message?: string; code?: string; stack?: string } | null;
+  if (!e || e.message !== "aborted") return false;
+  return e.code === "ECONNRESET" || (e.stack ?? "").includes("abortIncoming");
 }
 
 // ─── Транспорт ──────────────────────────────────────────────────────────────

@@ -23,6 +23,19 @@ export const METRIKA_GOALS = {
   qrDecode: 'qr_decode',
   /** Генератор, вкладка «СБП»: подпись «ОПЛАТА ПО СБП» под кодом. */
   qrSbpFrame: 'qr_sbp_frame',
+  /** Сканер `/skaner-qr-koda.html`: код прочитан (`source`: file | paste | drop | camera | sample, `kind`). */
+  qrScanSuccess: 'qr_scan_success',
+  /** Сканер: не прочитали (`source`, `reason`). */
+  qrScanFail: 'qr_scan_fail',
+  /** Сканер: включили камеру. */
+  qrScanCamera: 'qr_scan_camera',
+  /** Сканер: показали цепочку (`redirects`, `error`). */
+  qrScanTrace: 'qr_scan_trace',
+  qrScanOpen: 'qr_scan_open',
+  /** Сканер → генератор с тем же содержимым. */
+  qrScanRedraw: 'qr_scan_redraw',
+  /** Сканер → регистрация (`utm_campaign=qr_scanner`). */
+  qrScanRegister: 'qr_scan_register',
   qrLogoUpload: 'qr_logo_upload',
   qrPhotoUpload: 'qr_photo_upload',
   /** Проверка jsQR предупредила, что код может плохо сканироваться. */

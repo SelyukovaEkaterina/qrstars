@@ -9,3 +9,4 @@ export { SvgContext } from "./svg-context";
 export * from "./animate";
 export * from "./stl";
 export * from "./stl-preview";
+export * from "./describe";

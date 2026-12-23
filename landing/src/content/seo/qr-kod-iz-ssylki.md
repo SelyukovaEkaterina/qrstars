@@ -26,6 +26,7 @@ faq:
     a: "Ограничений нет. Все созданные в QrStars коды (как статические, так и динамические на тарифе FREE) работают бессрочно и выдерживают любое количество переходов."
 related:
   - { slug: "free-qr-generator", href: "/free-qr-generator.html", label: "Бесплатный генератор" }
+  - { slug: "skaner-qr-koda", label: "Сканер QR-кода онлайн" }
   - { slug: "dinamicheskiy-qr-kod", label: "Динамический QR" }
   - { slug: "qr-kod-s-logotipom", label: "QR с логотипом" }
   - { slug: "qr-kod-dlya-video", label: "QR для видео" }

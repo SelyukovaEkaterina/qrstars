@@ -114,6 +114,7 @@ import {
   Copy,
   Check,
   Trash2,
+  Package,
   Printer,
   Clapperboard,
 } from "lucide-react";
@@ -123,6 +124,7 @@ import { scanUrlForCode } from "@/lib/utils";
 import type { TemplateLayout } from "@/types/template";
 import QRTemplateEditor from "@/components/dashboard/QRTemplateEditor";
 import PrintSheetDesigner from "@/components/dashboard/PrintSheetDesigner";
+import StickerOrderDialog from "@/components/dashboard/StickerOrderDialog";
 import {
   QR_CODE_TEMPLATES,
   renderQRTemplate,
@@ -234,6 +236,7 @@ export default function QRCodeSettingsPage() {
   const [showWelcome, setShowWelcome] = useState(false);
   const [showLandingPaywall, setShowLandingPaywall] = useState(false);
   const [showPrintSheet, setShowPrintSheet] = useState(false);
+  const [showStickers, setShowStickers] = useState(false);
 
   const generateQRImage = useCallback(
     async (code: string, styleTemplateId: string, styleTemplates: Template[]) => {
@@ -1151,6 +1154,21 @@ export default function QRCodeSettingsPage() {
                           <span className="block text-xs text-gray-500">MP4 для YouTube, VK, RUTUBE и сторис · PRO</span>
                         </span>
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setShowStickers(true)}
+                        className="mb-2 flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                          <Package className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-gray-900">Заказать готовые наклейки</span>
+                          <span className="block text-xs text-gray-500">
+                            Напечатаем и привезём в пункт выдачи
+                          </span>
+                        </span>
+                      </button>
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
@@ -1734,6 +1752,10 @@ export default function QRCodeSettingsPage() {
           isPro={isPro}
           onClose={() => setShowPrintSheet(false)}
         />
+      )}
+
+      {showStickers && qrData && !isCreateMode && (
+        <StickerOrderDialog place="qr_card" mode={mode} onClose={() => setShowStickers(false)} />
       )}
 
       {editingQrStyleTemplate && (() => {

@@ -95,3 +95,63 @@ export function decodeQrFromImage(
   }
   return null;
 }
+
+/**
+ * Настойчивый поиск кода на фото: сначала картинка целиком, потом перекрывающиеся фрагменты
+ * в полном разрешении (маленький код на большом фото) и поднятый контраст (блики, тень).
+ * Между попытками отдаёт управление браузеру — страница не зависает.
+ */
+export async function findQrInImage(
+  img: CanvasImageSource & { width: number; height: number },
+  jsQR: JsQrReader,
+): Promise<string | null> {
+  const whole = decodeQrFromImage(img, jsQR);
+  if (whole) return whole;
+  const srcW = "naturalWidth" in img && img.naturalWidth ? img.naturalWidth : img.width;
+  const srcH = "naturalHeight" in img && img.naturalHeight ? img.naturalHeight : img.height;
+  if (!srcW || !srcH) return null;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
+  const attempt = (sx: number, sy: number, sw: number, sh: number, outSide: number, filter: string) => {
+    const k = outSide / Math.max(sw, sh);
+    const w = Math.max(1, Math.round(sw * k));
+    const h = Math.max(1, Math.round(sh * k));
+    canvas.width = w;
+    canvas.height = h;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.filter = filter;
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    ctx.filter = "none";
+    return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" })?.data || null;
+  };
+  const pause = () => new Promise<void>((r) => setTimeout(r, 0));
+
+  // Мелкие картинки увеличиваем: при 1–2 px на модуль сетка не находится.
+  const long = Math.max(srcW, srcH);
+  for (const [side, filter] of [
+    [long < 500 ? long * 3 : 1000, "none"],
+    [1000, "grayscale(1) contrast(1.8)"],
+    [600, "blur(1px) contrast(1.6)"],
+  ] as const) {
+    await pause();
+    const found = attempt(0, 0, srcW, srcH, side, filter);
+    if (found) return found;
+  }
+  if (long < 700) return null;
+  for (const parts of [2, 3]) {
+    // Фрагменты перекрываются наполовину, чтобы код не разрезало границей.
+    const w = srcW / parts;
+    const h = srcH / parts;
+    for (let y = 0; y <= (parts - 1) * 2; y++) {
+      for (let x = 0; x <= (parts - 1) * 2; x++) {
+        await pause();
+        const found = attempt((x * w) / 2, (y * h) / 2, w, h, Math.min(1000, Math.max(w, h)), "none");
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}

@@ -105,7 +105,7 @@ const QR_TABS = [
 
     <section class="pb-20 bg-white">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="bg-slate-50 rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="bg-slate-50 rounded-3xl border border-slate-200 shadow-sm overflow-clip">
                 <div class="p-4 sm:p-6 md:p-8">
                     <div class="qr-tabs-row -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 lg:gap-1.5 mb-4 lg:mb-5 overflow-x-auto lg:flex-wrap lg:overflow-visible" id="qr-tabs" role="tablist">
                         {QR_TABS.map((tab, i) => (
@@ -394,8 +394,9 @@ const QR_TABS = [
                             </div>
                             </div>
                         </div>
+                        </div>
 
-                            <div id="qr-upsell" class="max-lg:order-3 mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+                            <div id="qr-upsell" class="max-lg:order-3 mt-4 lg:mt-0 lg:col-start-2 lg:row-start-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
                                 <p class="text-sm font-semibold text-slate-800 mb-1 flex items-center gap-1.5">
                                     <i class="fa-solid fa-chart-line text-primary"></i>
                                     Нужна статистика сканирований?
@@ -408,7 +409,6 @@ const QR_TABS = [
                                     <i class="fa-solid fa-arrow-right text-xs"></i>
                                 </a>
                             </div>
-                        </div>
 
                             <div id="qr-styles" class="space-y-3 max-lg:order-2 lg:col-start-1 lg:row-start-2 lg:mt-2 min-w-0">
 
@@ -1438,6 +1438,14 @@ const QR_TABS = [
     #qr-canvas {
         width: 100%;
         height: auto;
+    }
+    /* Колонка превью закреплена (sticky, top 6rem): код + кнопки под ним должны
+       целиком влезать в окно, иначе на ноутбуке верх кода уезжает под шапку. */
+    @media (min-width: 1024px) {
+        #qr-preview-wrapper {
+            width: min(100%, max(220px, calc(100vh - 6rem - 17rem)));
+            margin-inline: auto;
+        }
     }
     .qr-expand-badge {
         position: absolute;

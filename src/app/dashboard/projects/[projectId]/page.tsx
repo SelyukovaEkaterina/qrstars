@@ -6,6 +6,8 @@ import prisma from "@/lib/prisma";
 import { sessionUserId } from "@/lib/session-user";
 import { requireEstablishmentAccess } from "@/lib/establishment-access";
 import { isReviewCapableQrMode } from "@/lib/qr-routing";
+import { parsePageModules } from "@/lib/page-modules";
+import { HIDDEN_FORM_PRESETS } from "@/lib/page-blocks-server";
 import { pluralize } from "@/lib/utils";
 import {
   UNASSIGNED_PROJECT_ID,
@@ -58,6 +60,7 @@ export default async function ProjectHomePage({
         shortSlug: true,
         yandexMapsUrl: true,
         twoGisUrl: true,
+        pageModules: true,
         menu: { select: { cartEnabled: true } },
         businessCard: { select: { contactEnabled: true } },
         reviews: {
@@ -78,6 +81,12 @@ export default async function ProjectHomePage({
             businessCard: { select: { contactEnabled: true } },
           },
         },
+        // Формы, которые гость может заполнить на микросайте (системные — заявки визитки и голосования — не считаем).
+        forms: {
+          where: { enabled: true, preset: { notIn: [...HIDDEN_FORM_PRESETS] } },
+          select: { id: true },
+          take: 1,
+        },
         _count: { select: { reviews: true } },
       },
     }),
@@ -90,11 +99,19 @@ export default async function ProjectHomePage({
   if (!establishment) notFound();
 
   const totalScans = establishment.qrcodes.reduce((sum, qr) => sum + qr.scansCount, 0);
-  const reviewQrs = establishment.qrcodes.filter((qr) => isReviewCapableQrMode(qr.mode));
+  // Микросайт собирает отзывы, только если блок «Оставить отзыв» не выключен.
+  const micrositeHasReview = parsePageModules(establishment.pageModules).review;
+  const reviewQrs = establishment.qrcodes.filter(
+    (qr) => isReviewCapableQrMode(qr.mode) && (qr.mode !== "LANDING" || micrositeHasReview),
+  );
   const hasReviewQr = reviewQrs.length > 0;
-  // Заявки приходят с формы визитки и из корзины меню (контент проекта, fallback — FK на QR).
+  // Заявки приходят с формы визитки, из корзины меню (контент проекта, fallback — FK на QR),
+  // из анкет (QR FORM) и из форм на микросайте.
+  const micrositeHasForm = establishment.forms.length > 0;
   const hasLeadQr = establishment.qrcodes.some(
     (qr) =>
+      qr.mode === "FORM" ||
+      (qr.mode === "LANDING" && micrositeHasForm) ||
       (qr.mode === "BUSINESS_CARD" &&
         (establishment.businessCard ?? qr.businessCard)?.contactEnabled) ||
       (qr.mode === "MENU" && (establishment.menu ?? qr.menu)?.cartEnabled),

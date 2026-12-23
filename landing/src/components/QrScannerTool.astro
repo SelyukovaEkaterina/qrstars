@@ -1,0 +1,502 @@
+---
+/**
+ * Сканер QR-кода онлайн: фото, скриншот из буфера, перетаскивание, камера.
+ * Картинка читается в браузере (jsQR, запасной — BarcodeDetector) и никуда не уходит.
+ * На сервер уходит только адрес ссылки — `POST /api/public/link-trace` ради цепочки редиректов;
+ * платёжные и похожие на одноразовые ссылки — только по кнопке.
+ * В коде бывает пароль Wi‑Fi или контакт: `ym-hide-content`, у ссылок `ym-disable-tracklink`,
+ * в цели Метрики содержимое не передаём.
+ */
+import QRCode from 'qrcode';
+
+// Пример для кнопки «Попробовать»: настоящий адрес с двумя редиректами (www + http → https → /).
+const SAMPLE_URL = 'http://www.qrstars.ru/index.html';
+const sample = await QRCode.toDataURL(SAMPLE_URL, { width: 480, margin: 4 });
+---
+
+<div id="qr-scan" data-sample={sample} class="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-900/5 p-4 sm:p-6 text-left">
+  <div id="scan-drop" class="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-8 sm:py-10 text-center transition">
+    <div id="scan-idle">
+      <i class="fa-solid fa-qrcode text-4xl text-primary" aria-hidden="true"></i>
+      <p class="mt-3 font-bold text-lg text-slate-900">Загрузите фото или скриншот с QR-кодом</p>
+      <p class="mt-1 text-sm text-slate-500">
+        <span class="hidden md:inline">Перетащите файл сюда или вставьте картинку: <kbd class="scan-kbd">Ctrl</kbd> + <kbd class="scan-kbd">V</kbd> (<kbd class="scan-kbd">⌘</kbd> + <kbd class="scan-kbd">V</kbd> на Mac)</span>
+        <span class="md:hidden">Подойдёт снимок из галереи или скриншот экрана</span>
+      </p>
+      <div class="mt-5 flex flex-col sm:flex-row justify-center gap-3">
+        <button type="button" id="scan-pick" class="inline-flex items-center justify-center gap-2 bg-primary text-white px-6 py-3.5 rounded-xl font-bold hover:bg-indigo-700 transition">
+          <i class="fa-solid fa-image" aria-hidden="true"></i> Выбрать фото
+        </button>
+        <button type="button" id="scan-camera" class="inline-flex items-center justify-center gap-2 bg-white text-slate-800 border border-slate-300 px-6 py-3.5 rounded-xl font-bold hover:border-primary hover:text-primary transition">
+          <i class="fa-solid fa-camera" aria-hidden="true"></i> Включить камеру
+        </button>
+      </div>
+      <button type="button" id="scan-sample" class="mt-4 text-sm text-primary font-medium hover:underline">Нет кода под рукой? Попробовать на примере</button>
+    </div>
+    <div id="scan-live" class="hidden">
+      <video id="scan-video" playsinline muted class="mx-auto w-full max-w-md max-h-[60vh] rounded-xl bg-slate-900 object-cover ym-hide-content"></video>
+      <p class="mt-3 text-sm text-slate-600">Наведите камеру на QR-код — он прочитается сам</p>
+      <button type="button" id="scan-stop" class="mt-3 px-5 py-2.5 rounded-xl bg-slate-200 text-slate-800 font-bold hover:bg-slate-300 transition">Выключить камеру</button>
+    </div>
+    <input type="file" id="scan-file" accept="image/*" class="hidden" aria-label="Фото с QR-кодом" />
+  </div>
+
+  <p id="scan-status" role="status" aria-live="polite" class="hidden mt-4 rounded-xl px-4 py-3 text-sm"></p>
+
+  <div id="scan-result" tabindex="-1" class="hidden mt-5 outline-none">
+    <div class="flex gap-4 items-start">
+      <img id="scan-preview" alt="Загруженная картинка" class="hidden w-20 h-20 shrink-0 rounded-xl border border-slate-200 bg-white object-contain ym-hide-content" />
+      <div class="min-w-0">
+        <div class="text-xs font-semibold uppercase tracking-wide text-green-700"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Код прочитан</div>
+        <h2 id="scan-title" class="text-xl font-extrabold text-slate-900"></h2>
+      </div>
+    </div>
+
+    <dl id="scan-rows" class="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 ym-hide-content"></dl>
+
+    <div class="mt-4">
+      <div id="scan-raw-label" class="text-sm font-semibold text-slate-700">Что записано в коде</div>
+      <pre id="scan-raw" class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-800 ym-hide-content"></pre>
+    </div>
+
+    <div id="scan-trace" class="hidden mt-5">
+      <div class="text-sm font-semibold text-slate-700">Куда ведёт ссылка</div>
+      <button type="button" id="scan-trace-btn" class="hidden mt-2 px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-800 hover:border-primary hover:text-primary transition">Проверить редиректы</button>
+      <p id="scan-trace-msg" role="status" aria-live="polite" class="mt-1 text-sm text-slate-600"></p>
+      <ol id="scan-hops" class="mt-3 space-y-2 ym-hide-content"></ol>
+    </div>
+
+    <ul id="scan-notes" class="hidden mt-4 space-y-2 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900"></ul>
+
+    <div class="mt-5 flex flex-wrap gap-2">
+      <a id="scan-open" target="_blank" rel="noopener noreferrer nofollow" class="hidden items-center gap-2 bg-primary text-white px-5 py-3 rounded-xl font-bold hover:bg-indigo-700 transition ym-disable-tracklink"></a>
+      <button type="button" id="scan-copy" class="px-5 py-3 rounded-xl bg-slate-100 text-slate-800 font-bold hover:bg-slate-200 transition">Скопировать</button>
+      <button type="button" id="scan-again" class="px-5 py-3 rounded-xl bg-slate-100 text-slate-800 font-bold hover:bg-slate-200 transition">Прочитать другой код</button>
+    </div>
+    <a id="scan-redraw" href="/free-qr-generator.html" class="mt-4 inline-block text-sm text-primary font-medium hover:underline ym-disable-tracklink">Сделать такой же QR-код в своём оформлении →</a>
+  </div>
+
+  <p class="mt-4 text-xs text-slate-500 text-center">
+    <i class="fa-solid fa-lock" aria-hidden="true"></i>
+    Фото остаётся на вашем устройстве. Если в коде ссылка, на наш сервер уходит только её адрес — чтобы узнать, куда она ведёт; мы его не сохраняем.
+  </p>
+</div>
+
+<style>
+  .scan-kbd {
+    border: 1px solid rgb(203 213 225);
+    border-bottom-width: 2px;
+    border-radius: 0.375rem;
+    background: #fff;
+    padding: 0 0.375rem;
+    font-size: 0.75rem;
+    font-family: inherit;
+  }
+  #scan-drop.is-over {
+    border-color: rgb(79 70 229);
+    background: rgb(238 242 255);
+  }
+</style>
+
+<script>
+  import jsQR from 'jsqr';
+  import { describeQrContent, type QrContent } from '../../../src/lib/qr-engine/describe';
+  import { routeDecodedQr } from '../../../src/lib/qr-engine/payload';
+  import { findQrInImage } from '../../../src/lib/qr-engine/scan';
+  import type { TraceError, TraceResult } from '../../../src/lib/redirect-trace';
+
+  const API = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:3000' : 'https://app.qrstars.ru';
+  type Source = 'file' | 'paste' | 'drop' | 'camera' | 'sample';
+
+  const root = document.getElementById('qr-scan');
+  if (root) {
+    const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+    const goal = (name: string, params?: Record<string, unknown>) => (window as any).ymGoal?.(name, params);
+    const show = (el: HTMLElement, on: boolean) => el.classList.toggle('hidden', !on);
+
+    const file = $<HTMLInputElement>('scan-file');
+    const drop = $('scan-drop');
+    const status = $('scan-status');
+    const result = $('scan-result');
+    const preview = $<HTMLImageElement>('scan-preview');
+    const video = $<HTMLVideoElement>('scan-video');
+    const openLink = $<HTMLAnchorElement>('scan-open');
+    const traceBtn = $<HTMLButtonElement>('scan-trace-btn');
+    const traceMsg = $('scan-trace-msg');
+    const hopsList = $('scan-hops');
+
+    /** Номер текущего чтения: ответ от прошлой картинки не должен затереть новый. */
+    let run = 0;
+    let raw = '';
+    let previewUrl = '';
+    let stream: MediaStream | null = null;
+    let timer = 0;
+
+    function setStatus(kind: 'info' | 'error' | null, text = '') {
+      show(status, !!kind);
+      status.textContent = text;
+      status.classList.toggle('bg-red-50', kind === 'error');
+      status.classList.toggle('text-red-800', kind === 'error');
+      status.classList.toggle('bg-indigo-50', kind === 'info');
+      status.classList.toggle('text-indigo-900', kind === 'info');
+    }
+
+    function setPreview(blob: Blob | null) {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = blob ? URL.createObjectURL(blob) : '';
+      if (previewUrl) preview.src = previewUrl;
+      else preview.removeAttribute('src');
+      show(preview, !!blob);
+    }
+
+    function el(tag: string, cls: string, text?: string) {
+      const node = document.createElement(tag);
+      node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    // ── Результат ──────────────────────────────────────
+    function render(data: string, source: Source) {
+      raw = data;
+      const info = describeQrContent(data);
+      setStatus(null);
+      $('scan-title').textContent = info.title;
+
+      const rows = $('scan-rows');
+      rows.replaceChildren(
+        ...info.rows.map((r) => {
+          const line = el('div', 'grid grid-cols-[7.5rem_1fr] gap-3 px-4 py-2.5 text-sm');
+          line.append(el('dt', 'text-slate-500', r.label), el('dd', 'font-medium text-slate-900 whitespace-pre-wrap break-words min-w-0', r.value));
+          return line;
+        }),
+      );
+      show(rows, info.rows.length > 0);
+      $('scan-raw-label').textContent = info.kind === 'url' ? 'Ссылка в коде' : 'Что записано в коде';
+      $('scan-raw').textContent = data;
+
+      const notes = $('scan-notes');
+      notes.replaceChildren(...info.notes.map((n) => el('li', '', n)));
+      show(notes, info.notes.length > 0);
+
+      show(openLink, !!info.href);
+      openLink.classList.toggle('inline-flex', !!info.href);
+      if (info.href) {
+        openLink.href = info.href;
+        openLink.textContent = info.hrefLabel ?? 'Открыть';
+      } else openLink.removeAttribute('href');
+
+      $<HTMLAnchorElement>('scan-redraw').href = generatorHref(data);
+      show(result, true);
+      startTrace(info);
+      result.focus({ preventScroll: true });
+      result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      goal('qr_scan_success', { source, kind: info.kind });
+    }
+
+    /** Генератор читает содержимое из #hash — на сервер оно не уходит. */
+    function generatorHref(data: string): string {
+      const t = routeDecodedQr(data);
+      const p = new URLSearchParams({ t: t.type === 'pay' ? 'text' : t.type });
+      p.set('d', t.type === 'pay' ? data : t.value);
+      return `/free-qr-generator.html#${p}`;
+    }
+
+    // ── Редиректы ──────────────────────────────────────
+    const TRACE_ERRORS: Record<TraceError, string> = {
+      dns: 'Такого сайта не нашлось: адрес удалён или в нём опечатка.',
+      tls: 'У сайта проблема с сертификатом безопасности — проверить его дальше не получилось.',
+      timeout: 'Сайт не ответил за отведённое время. Он может быть доступен с вашего устройства.',
+      unreachable: 'Сайт не ответил на проверку. Он может быть доступен с вашего устройства.',
+      blocked: 'Дальше адрес ведёт во внутреннюю сеть или на нестандартный порт — такие мы не открываем.',
+      loop: 'Ссылка ходит по кругу: адреса перенаправляют друг на друга.',
+      too_many: 'Слишком много редиректов подряд, остановились.',
+    };
+
+    function startTrace(info: QrContent) {
+      show($('scan-trace'), !!info.traceUrl);
+      hopsList.replaceChildren();
+      traceMsg.textContent = '';
+      show(traceBtn, false);
+      if (!info.traceUrl) return;
+      const url = info.traceUrl;
+      if (info.traceOnClick) {
+        traceMsg.textContent = 'Ссылка похожа на личную, платёжную или одноразовую, поэтому сами мы её не открывали.';
+        show(traceBtn, true);
+        traceBtn.onclick = () => void trace(url);
+      } else void trace(url);
+    }
+
+    async function trace(url: string) {
+      const id = run;
+      show(traceBtn, false);
+      traceMsg.textContent = 'Проверяем, есть ли редиректы…';
+      try {
+        const res = await fetch(`${API}/api/public/link-trace`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+          signal: AbortSignal.timeout?.(20_000),
+        });
+        const body = await res.json();
+        if (id !== run) return;
+        if (!res.ok) {
+          traceMsg.textContent = body.error ?? 'Проверить редиректы не получилось.';
+          return;
+        }
+        renderTrace(body as TraceResult);
+      } catch {
+        if (id === run) traceMsg.textContent = 'Проверить редиректы не получилось. Сама ссылка прочитана верно.';
+      }
+    }
+
+    const hostOf = (u: string) => {
+      try {
+        return new URL(u).hostname.replace(/^www\./, '');
+      } catch {
+        return u;
+      }
+    };
+    const readable = (u: string) => {
+      try {
+        return decodeURI(u);
+      } catch {
+        return u;
+      }
+    };
+
+    function renderTrace(t: TraceResult) {
+      const count = t.hops.filter((h) => h.via).length + (t.appLink ? 1 : 0);
+      const first = t.hops[0];
+      const last = t.hops[t.hops.length - 1];
+      const own = /^(app\.|www\.)?qrstars\.ru$/.test(hostOf(first.url)) && /^\/(q|scan)\//.test(new URL(first.url).pathname);
+      let msg: string;
+      if (count === 0) msg = t.error ? '' : own ? 'Это динамический QR-код QrStars: по ссылке сразу открывается страница.' : 'Редиректов нет — открывается ровно этот адрес.';
+      else {
+        const word = count % 10 === 1 && count % 100 !== 11 ? 'редирект' : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20) ? 'редиректа' : 'редиректов';
+        msg = `Найдено: ${count} ${word}.`;
+        if (!t.error && !t.appLink) {
+          msg += hostOf(first.url) === hostOf(t.finalUrl) ? ' Сайт тот же, меняется только адрес страницы.' : ` В коде — ${hostOf(first.url)}, а откроется ${hostOf(t.finalUrl)}.`;
+        }
+      }
+      if (t.error) msg += `${msg ? ' ' : ''}${TRACE_ERRORS[t.error]}`;
+      else if (last.status && last.status >= 400) {
+        msg += last.status === 404 || last.status === 410 ? ' Страница не найдена (404).' : ` На нашу проверку сайт ответил кодом ${last.status}; в браузере он может открыться.`;
+      }
+      traceMsg.textContent = msg.trim();
+
+      const items = t.hops.map((h, i) => {
+        const isLast = i === t.hops.length - 1 && !t.appLink;
+        const label = i === 0 ? 'В коде — до редиректа' : isLast ? 'После редиректа — конечный адрес' : `Промежуточный адрес ${i}`;
+        const how = h.via === 'http' ? `редирект ${h.status}` : h.via === 'meta' ? 'редирект на самой странице' : h.via === 'qrstars' ? 'динамический QR QrStars' : h.status ? `ответ ${h.status}` : '';
+        return hopItem(t.hops.length === 1 && !t.appLink ? 'Адрес' : label, h.url, how, isLast, isLast ? t.title : null);
+      });
+      if (t.appLink) items.push(hopItem('После редиректа — приложение', t.appLink, '', true, null));
+      hopsList.replaceChildren(...items);
+      goal('qr_scan_trace', { redirects: count, error: t.error ?? 'none' });
+    }
+
+    function hopItem(label: string, url: string, how: string, final: boolean, title: string | null) {
+      const li = el('li', `rounded-xl border px-4 py-3 ${final ? 'border-green-300 bg-green-50' : 'border-slate-200 bg-white'}`);
+      const head = el('div', 'flex flex-wrap justify-between gap-x-3 text-xs font-semibold text-slate-500');
+      head.append(el('span', '', label), el('span', '', how));
+      li.append(head, el('div', 'mt-1 text-sm font-medium text-slate-900 break-all', readable(url)));
+      if (title) li.append(el('div', 'mt-1 text-sm text-slate-600', `Заголовок страницы: ${title}`));
+      return li;
+    }
+
+    // ── Чтение картинки ─────────────────────────────────
+    const loadImage = (src: string) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('image'));
+        img.src = src;
+      });
+
+    /** Декодер браузера (Chrome на Android и Mac) — запасной, если jsQR не справился. */
+    async function nativeDetect(img: HTMLImageElement): Promise<string | null> {
+      try {
+        const Detector = (window as any).BarcodeDetector;
+        if (!Detector) return null;
+        return (await new Detector({ formats: ['qr_code'] }).detect(img))[0]?.rawValue || null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function readBlob(blob: Blob, source: Source) {
+      stopCamera();
+      const id = ++run;
+      show(result, false);
+      setPreview(null);
+      if (blob.type === 'application/pdf') {
+        setStatus('error', 'PDF пока не читаем. Откройте его, сделайте скриншот с кодом и вставьте сюда.');
+        return;
+      }
+      setStatus('info', 'Ищем QR-код на картинке…');
+      const src = URL.createObjectURL(blob);
+      try {
+        let img: HTMLImageElement;
+        try {
+          img = await loadImage(src);
+        } catch {
+          if (id !== run) return;
+          setStatus('error', 'Браузер не смог открыть этот файл. Подойдут JPG, PNG и WebP; снимок HEIC с айфона пришлите скриншотом.');
+          goal('qr_scan_fail', { source, reason: 'image' });
+          return;
+        }
+        const data = (await findQrInImage(img, jsQR)) ?? (await nativeDetect(img));
+        if (id !== run) return;
+        if (data === null) {
+          setStatus('error', 'QR-код на картинке не нашёлся. Обрежьте фото, чтобы код занимал большую часть кадра, или снимите ещё раз: прямо, без бликов, с белым полем вокруг кода.');
+          goal('qr_scan_fail', { source, reason: 'not_found' });
+          return;
+        }
+        setPreview(blob);
+        render(data, source);
+      } finally {
+        URL.revokeObjectURL(src);
+      }
+    }
+
+    // ── Камера ─────────────────────────────────────────
+    function stopCamera() {
+      window.clearTimeout(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      video.srcObject = null;
+      show($('scan-live'), false);
+      show($('scan-idle'), true);
+    }
+
+    async function startCamera() {
+      const id = ++run;
+      show(result, false);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus('error', 'Этот браузер не даёт доступ к камере. Загрузите фото или скриншот.');
+        return;
+      }
+      setStatus('info', 'Разрешите доступ к камере в окне браузера');
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        // Пока человек решал, он мог загрузить фото — камеру сразу гасим.
+        if (id !== run) {
+          s.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = s;
+        video.srcObject = s;
+        show($('scan-idle'), false);
+        show($('scan-live'), true);
+        setStatus(null);
+        await video.play();
+        goal('qr_scan_camera');
+      } catch (e) {
+        if (id !== run) return;
+        stopCamera();
+        const name = (e as DOMException)?.name;
+        setStatus('error', name === 'NotAllowedError'
+          ? 'Доступ к камере запрещён. Разрешите его в настройках сайта или загрузите фото.'
+          : name === 'NotFoundError' ? 'Камера не найдена. Загрузите фото или скриншот.' : 'Камера не включилась: возможно, её занимает другая программа. Загрузите фото.');
+        goal('qr_scan_fail', { source: 'camera', reason: name ?? 'error' });
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const tick = () => {
+        if (!stream || id !== run || !ctx) return;
+        if (video.videoWidth) {
+          const k = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
+          const w = (canvas.width = Math.round(video.videoWidth * k));
+          const h = (canvas.height = Math.round(video.videoHeight * k));
+          ctx.drawImage(video, 0, 0, w, h);
+          const data = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' })?.data;
+          if (data) {
+            stopCamera();
+            setPreview(null);
+            render(data, 'camera');
+            return;
+          }
+        }
+        timer = window.setTimeout(tick, 120);
+      };
+      tick();
+    }
+
+    // ── События ────────────────────────────────────────
+    const firstImage = (list?: FileList | null) => {
+      const files = [...(list ?? [])];
+      return files.find((f) => f.type.startsWith('image/')) ?? files[0];
+    };
+
+    $('scan-pick').addEventListener('click', () => file.click());
+    file.addEventListener('change', () => {
+      const f = file.files?.[0];
+      if (f) void readBlob(f, 'file');
+      file.value = '';
+    });
+    $('scan-camera').addEventListener('click', () => void startCamera());
+    $('scan-stop').addEventListener('click', () => {
+      run++;
+      stopCamera();
+    });
+    $('scan-sample').addEventListener('click', async () => {
+      const bytes = Uint8Array.from(atob(root.dataset.sample!.split(',')[1]), (c) => c.charCodeAt(0));
+      await readBlob(new Blob([bytes], { type: 'image/png' }), 'sample');
+    });
+    $('scan-again').addEventListener('click', () => {
+      run++;
+      show(result, false);
+      setPreview(null);
+      setStatus(null);
+      drop.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $('scan-pick').focus({ preventScroll: true });
+    });
+    $('scan-copy').addEventListener('click', async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      try {
+        await navigator.clipboard.writeText(raw);
+        btn.textContent = 'Скопировано';
+      } catch {
+        btn.textContent = 'Не вышло — выделите текст выше';
+      }
+      setTimeout(() => (btn.textContent = 'Скопировать'), 2000);
+    });
+    openLink.addEventListener('click', () => goal('qr_scan_open'));
+    $('scan-redraw').addEventListener('click', () => goal('qr_scan_redraw'));
+
+    document.addEventListener('paste', (e) => {
+      const f = firstImage(e.clipboardData?.files);
+      if (!f) return;
+      e.preventDefault();
+      void readBlob(f, 'paste');
+    });
+    // Ловим файл на всей странице: промах мимо рамки иначе открыл бы картинку вместо сайта.
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    document.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      drop.classList.add('is-over');
+    });
+    document.addEventListener('dragleave', (e) => {
+      if (!e.relatedTarget) drop.classList.remove('is-over');
+    });
+    document.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      drop.classList.remove('is-over');
+      const f = firstImage(e.dataTransfer?.files);
+      if (f) void readBlob(f, 'drop');
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && stream) {
+        run++;
+        stopCamera();
+      }
+    });
+  }
+</script>

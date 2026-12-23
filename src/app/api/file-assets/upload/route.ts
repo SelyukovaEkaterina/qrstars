@@ -18,7 +18,13 @@ export async function POST(request: Request) {
 
   const userId = (session.user as Record<string, unknown>).id as string;
 
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    // Клиент оборвал загрузку (закрыл вкладку, пропала сеть) — тело не дочитано.
+    return NextResponse.json({ error: "Загрузка прервана, попробуйте ещё раз" }, { status: 400 });
+  }
   const file = formData.get("file") as File | null;
   const title = (formData.get("title") as string | null)?.trim() || null;
   const replaceId = formData.get("replaceId") as string | null;

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, FileText, Image as ImageIcon, Loader2, Lock, Printer, RotateCcw, X } from "lucide-react";
+import { Download, FileText, Image as ImageIcon, Loader2, Lock, Package, Printer, RotateCcw, X } from "lucide-react";
+import StickerOrderDialog from "@/components/dashboard/StickerOrderDialog";
 import {
   PRINT_ACCENTS,
   PRINT_DESIGNS,
@@ -33,7 +34,7 @@ import { generateQRWithCenter } from "@/lib/qr-generator";
 import { downloadBlob, downloadCanvas } from "@/lib/download-file";
 import { scanUrlForCode, toSameOriginStorageUrl } from "@/lib/utils";
 import { PLAN_PRICING, formatRub } from "@/lib/plans";
-import { trackMetrikaGoal } from "@/lib/track-event";
+import { trackEvent, trackMetrikaGoal } from "@/lib/track-event";
 
 export interface PrintSheetDesignerProps {
   qrId: string;
@@ -170,10 +171,22 @@ export default function PrintSheetDesigner(props: PrintSheetDesignerProps) {
     }
   }, [qrId, settings]);
 
+  // Fake door «Заказать готовые наклейки» поверх конструктора (H-016).
+  const [showStickers, setShowStickers] = useState(false);
+  const showStickersRef = useRef(false);
+  useEffect(() => {
+    showStickersRef.current = showStickers;
+  }, [showStickers]);
+
+  useEffect(() => {
+    trackEvent("dash.print_sheet_opened", { mode });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Esc закрывает, фон не прокручивается.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !showStickersRef.current) {
         e.stopPropagation();
         onClose();
       }
@@ -688,13 +701,26 @@ export default function PrintSheetDesigner(props: PrintSheetDesignerProps) {
               {busy === "png" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
               PNG
             </button>
-            <p className="hidden min-w-0 flex-1 text-xs text-gray-500 sm:block">
+            <button
+              type="button"
+              onClick={() => setShowStickers(true)}
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 text-sm font-semibold text-gray-700 transition hover:border-indigo-300"
+              title="Напечатаем и привезём в пункт выдачи"
+            >
+              <Package className="h-4 w-4" />
+              <span className="sm:hidden">Заказать</span>
+              <span className="hidden sm:inline">Заказать готовые</span>
+            </button>
+            <p className="hidden min-w-0 flex-1 text-xs text-gray-500 lg:block">
               <Download className="mr-1 inline h-3 w-3" />
               Печатайте в масштабе 100% («Фактический размер»), без «Вписать в страницу»
             </p>
           </div>
         </footer>
       </div>
+      {showStickers && (
+        <StickerOrderDialog place="print_sheet" mode={mode} onClose={() => setShowStickers(false)} />
+      )}
     </div>
   );
 }

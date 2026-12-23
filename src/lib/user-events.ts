@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STICKER_SURVEY_EVENT, parseStickerSurvey } from "@/lib/sticker-fakedoor";
 
 export const SETUP_USER_EVENTS = [
   "setup.intent_viewed",
@@ -34,6 +35,14 @@ export const DASH_CLIENT_EVENTS = [
   "dash.checkout_clicked",
   /** «Приведи друга»: скопирована ссылка или нажато «Поделиться». props.place, via (copy | telegram | whatsapp | share). */
   "dash.referral_link_shared",
+  /** Открыт конструктор «Табличка для печати»: props.mode. Знаменатель fake door наклеек. */
+  "dash.print_sheet_opened",
+  /** Fake door наклеек (H-016): открыта форма. props.place (qr_card | print_sheet), mode. */
+  "dash.stickers_opened",
+  /** Fake door наклеек: нажато «Оформить заказ». props.place, item, design, qty. */
+  "dash.stickers_ordered",
+  /** Fake door наклеек: ответ на опрос. Поля проверяет `parseStickerSurvey`. */
+  STICKER_SURVEY_EVENT,
   /** Создана страница из блоков: props.template (program | speakers | poll | faq | blank), from (pages | microsite). */
   "dash.blocks_page_created",
 ] as const;
@@ -64,6 +73,12 @@ export function parseUserEvent(
   const { event, props } = parsed.data;
   if (!ALLOWED_EVENTS.has(event)) {
     return { ok: false, error: "Неизвестное событие" };
+  }
+
+  if (event === STICKER_SURVEY_EVENT) {
+    const survey = parseStickerSurvey(props);
+    if (!survey.ok) return { ok: false, error: survey.error };
+    return { ok: true, event: event as ClientUserEvent, props: { ...survey.value } };
   }
 
   if (props) {

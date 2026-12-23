@@ -1,0 +1,1012 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const REGISTER_URL =
+  'https://app.qrstars.ru/register?intent=card&utm_source=qrstars&utm_medium=tool&utm_campaign=invoice_qr';
+
+const inputCls =
+  'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20';
+const labelCls = 'block text-xs font-semibold text-slate-600 mb-1';
+
+const faqItems = [
+  {
+    q: 'Это бесплатно и без регистрации?',
+    a: 'Да. Счёт и квитанции собираются прямо в браузере, скачиваются в PDF и PNG без аккаунта и оплаты. Реквизиты запоминаются только на вашем устройстве — на сервер они не отправляются.',
+  },
+  {
+    q: 'Как клиент оплатит счёт по QR-коду?',
+    a: 'В приложении своего банка клиент выбирает «Оплата по QR» (или «Оплатить по квитанции») и наводит камеру на код. Получатель, номер счёта, БИК, сумма и назначение платежа подставятся сами — останется подтвердить перевод. Если счёт пришёл в мессенджер на телефон, клиент сохраняет картинку и выбирает в банке «Из галереи».',
+  },
+  {
+    q: 'Это QR-код СБП?',
+    a: 'Нет. Это QR-код по реквизитам по ГОСТ Р 56042-2014 — тот же формат, что на квитанциях ЖКХ и налоговых. Подключать эквайринг и заключать договор с банком не нужно: клиент делает обычный перевод на ваш счёт. Комиссию, если она есть, берёт банк плательщика.',
+  },
+  {
+    q: 'Можно ли выставить счёт самозанятому?',
+    a: 'Да. Выберите «Самозанятый» и укажите реквизиты своего счёта в банке. Счёт — это просьба об оплате, а не чек: после оплаты сформируйте чек в приложении «Мой налог», как обычно. В счёте мы это указываем.',
+  },
+  {
+    q: 'Почему номер карты не подходит?',
+    a: 'QR-код для оплаты по реквизитам содержит номер счёта (20 цифр), БИК и корреспондентский счёт банка. Номер карты в этот формат не входит. Реквизиты счёта есть в приложении банка: откройте карту или счёт → «Реквизиты».',
+  },
+  {
+    q: 'Как сделать квитанции для СНТ, ТСЖ или кружка?',
+    a: 'Откройте вкладку «Квитанции по списку», впишите реквизиты, назначение платежа и вставьте список людей. Для каждого получится своя квитанция с QR-кодом, где в назначении стоит его фамилия, — проще сверять, кто заплатил. Две квитанции на листе A4, все одним PDF.',
+  },
+];
+
+const faqPageSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqItems.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: { '@type': 'Answer', text: item.a },
+  })),
+};
+---
+
+<Layout
+  title="Счёт на оплату с QR-кодом онлайн — бесплатно, без регистрации"
+  description="Выставьте счёт с QR-кодом за минуту: клиент наводит камеру в приложении банка — реквизиты и сумма подставятся сами. PDF, картинка для мессенджера, подпись и печать. Для самозанятых, ИП и ООО."
+>
+  <script type="application/ld+json" set:html={JSON.stringify(faqPageSchema)} />
+  <section class="pt-20 pb-4 lg:pt-[5.5rem] bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <div class="inline-block bg-primary/10 text-primary font-semibold px-4 py-1.5 rounded-full text-xs sm:text-sm mb-3 border border-primary/20">
+        Бесплатно &middot; Без регистрации &middot; Данные не уходят на сервер
+      </div>
+      <h1 class="text-[1.65rem] leading-[1.15] md:text-4xl lg:text-[2.6rem] font-extrabold tracking-tight mb-2 max-w-4xl mx-auto">
+        Счёт на оплату <span class="bg-gradient-to-r from-primary to-purple-500 gradient-text">с QR-кодом</span>
+      </h1>
+      <p class="text-base lg:text-lg text-slate-600 max-w-2xl mx-auto">
+        Клиент наводит камеру в приложении банка — получатель, счёт и сумма подставляются сами. Без эквайринга и терминала.
+      </p>
+    </div>
+  </section>
+
+  <section class="pb-14 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-center mb-5">
+        <div class="inline-flex rounded-2xl bg-slate-100 p-1" role="tablist">
+          <button type="button" role="tab" data-mode="invoice" class="inv-tab px-4 sm:px-6 py-2 rounded-xl text-sm font-semibold">Счёт клиенту</button>
+          <button type="button" role="tab" data-mode="receipts" class="inv-tab px-4 sm:px-6 py-2 rounded-xl text-sm font-semibold">Квитанции по списку</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 md:p-8 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] gap-6 lg:gap-10">
+        <!-- ===== Форма ===== -->
+        <div class="min-w-0 space-y-5">
+          <!-- Получатель -->
+          <fieldset class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+            <legend class="sr-only">Получатель</legend>
+            <div class="flex items-center justify-between gap-3 mb-3">
+              <h2 class="font-bold text-slate-900">Кому платят</h2>
+              <span class="text-[11px] text-slate-400">сохраняется в этом браузере</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 mb-4" id="payee-kind">
+              <button type="button" data-kind="selfemployed" class="kind-btn rounded-xl border px-2 py-2 text-xs sm:text-sm font-semibold">Самозанятый</button>
+              <button type="button" data-kind="ip" class="kind-btn rounded-xl border px-2 py-2 text-xs sm:text-sm font-semibold">ИП</button>
+              <button type="button" data-kind="company" class="kind-btn rounded-xl border px-2 py-2 text-xs sm:text-sm font-semibold">ООО</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2">
+                <label class={labelCls} for="f-payee-name" id="lbl-payee-name">ФИО полностью</label>
+                <input id="f-payee-name" data-f="payee.name" class={inputCls} autocomplete="off" />
+                <p class="err text-xs text-red-600 mt-1 hidden" data-err="name"></p>
+              </div>
+              <div>
+                <label class={labelCls} for="f-payee-inn">ИНН</label>
+                <input id="f-payee-inn" data-f="payee.inn" class={inputCls} inputmode="numeric" maxlength="12" />
+                <p class="err text-xs text-red-600 mt-1 hidden" data-err="inn"></p>
+              </div>
+              <div class="only-company">
+                <label class={labelCls} for="f-payee-kpp">КПП</label>
+                <input id="f-payee-kpp" data-f="payee.kpp" class={inputCls} inputmode="numeric" maxlength="9" />
+              </div>
+              <div class="only-not-company">
+                <label class={labelCls} for="f-payee-phone">Телефон (необязательно)</label>
+                <input id="f-payee-phone" data-f="payee.phone" class={inputCls} inputmode="tel" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class={labelCls} for="f-payee-address">Адрес (необязательно)</label>
+                <input id="f-payee-address" data-f="payee.address" class={inputCls} />
+              </div>
+              <div>
+                <label class={labelCls} for="f-payee-bic">БИК банка</label>
+                <input id="f-payee-bic" data-f="payee.bic" class={inputCls} inputmode="numeric" maxlength="9" />
+                <p class="err text-xs text-red-600 mt-1 hidden" data-err="bic"></p>
+                <p class="text-[11px] text-emerald-700 mt-1 hidden" id="bic-hint"></p>
+              </div>
+              <div>
+                <label class={labelCls} for="f-payee-bank">Банк</label>
+                <input id="f-payee-bank" data-f="payee.bank" class={inputCls} />
+                <p class="err text-xs text-red-600 mt-1 hidden" data-err="bank"></p>
+              </div>
+              <div>
+                <label class={labelCls} for="f-payee-acc">Расчётный счёт (20 цифр)</label>
+                <input id="f-payee-acc" data-f="payee.acc" class={inputCls} inputmode="numeric" maxlength="24" />
+                <p class="err text-xs text-red-600 mt-1 hidden" data-err="acc"></p>
+              </div>
+              <div>
+                <label class={labelCls} for="f-payee-corr">Корр. счёт</label>
+                <input id="f-payee-corr" data-f="payee.corr" class={inputCls} inputmode="numeric" maxlength="24" />
+                <p class="err text-xs text-red-600 mt-1 hidden" data-err="corr"></p>
+              </div>
+            </div>
+            <details class="mt-3 text-xs text-slate-500">
+              <summary class="cursor-pointer font-semibold text-primary">Где взять реквизиты счёта? Номер карты не подойдёт</summary>
+              <p class="mt-2 leading-relaxed">
+                В приложении банка откройте карту или счёт → «Реквизиты». Нужны номер счёта (20 цифр, у физлиц обычно начинается на 408…),
+                БИК и корреспондентский счёт. Мы сверяем счёт с БИК по контрольной сумме — опечатку увидите сразу.
+              </p>
+            </details>
+          </fieldset>
+
+          <!-- ===== Режим: счёт ===== -->
+          <div data-show="invoice" class="space-y-5">
+            <fieldset class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+              <legend class="sr-only">Клиент и счёт</legend>
+              <h2 class="font-bold text-slate-900 mb-3">Кто платит</h2>
+              <div class="grid grid-cols-2 gap-1.5 mb-4" id="payer-kind">
+                <button type="button" data-kind="person" class="kind-btn rounded-xl border px-2 py-2 text-sm font-semibold">Человек</button>
+                <button type="button" data-kind="company" class="kind-btn rounded-xl border px-2 py-2 text-sm font-semibold">Компания / ИП</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                  <label class={labelCls} for="f-payer-name">Имя или название</label>
+                  <input id="f-payer-name" data-f="payer.name" class={inputCls} />
+                </div>
+                <div class="payer-company">
+                  <label class={labelCls} for="f-payer-inn">ИНН клиента</label>
+                  <input id="f-payer-inn" data-f="payer.inn" class={inputCls} inputmode="numeric" maxlength="12" />
+                </div>
+                <div class="payer-company">
+                  <label class={labelCls} for="f-payer-address">Адрес клиента</label>
+                  <input id="f-payer-address" data-f="payer.address" class={inputCls} />
+                </div>
+                <div>
+                  <label class={labelCls} for="f-number">Номер счёта</label>
+                  <input id="f-number" data-f="number" class={inputCls} />
+                </div>
+                <div>
+                  <label class={labelCls} for="f-date">Дата</label>
+                  <input id="f-date" type="date" data-f="date" class={inputCls} />
+                </div>
+                <div>
+                  <label class={labelCls} for="f-basis">Основание (необязательно)</label>
+                  <input id="f-basis" data-f="basis" class={inputCls} placeholder="Договор № 7 от 01.11.2026" />
+                </div>
+                <div>
+                  <label class={labelCls} for="f-due">Срок оплаты, дней</label>
+                  <input id="f-due" type="number" min="0" max="90" data-f="dueDays" class={inputCls} />
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+              <legend class="sr-only">Позиции</legend>
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="font-bold text-slate-900">За что</h2>
+                <span class="text-sm text-slate-500">Итого: <b class="text-slate-900" id="total"></b></span>
+              </div>
+              <div id="items" class="space-y-2"></div>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" id="add-item" class="text-sm font-semibold text-primary hover:underline">+ Добавить позицию</button>
+                <label class="only-not-self flex items-center gap-2 text-sm text-slate-600">
+                  НДС
+                  <select data-f="vatRate" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+                    <option value="">Без НДС</option>
+                    {[5, 7, 10, 22].map((r) => <option value={String(r)}>в т. ч. {r}%</option>)}
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+              <legend class="sr-only">Подпись и печать</legend>
+              <h2 class="font-bold text-slate-900 mb-1">Подпись и печать</h2>
+              <p class="text-xs text-slate-500 mb-3">Необязательно. Это картинка в документе, не электронная подпись.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <div class="text-xs font-semibold text-slate-600 mb-1">Распишитесь мышкой или пальцем</div>
+                  <canvas id="sig-pad" class="w-full h-28 rounded-xl border border-dashed border-slate-300 bg-white touch-none cursor-crosshair"></canvas>
+                  <div class="flex gap-3 mt-1.5 text-xs">
+                    <button type="button" id="sig-clear" class="font-semibold text-slate-500 hover:text-slate-800">Очистить</button>
+                    <label class="font-semibold text-primary cursor-pointer">Загрузить фото подписи<input type="file" accept="image/*" id="sig-file" class="hidden" /></label>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-xs font-semibold text-slate-600 mb-1">Печать</div>
+                  <div class="h-28 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden">
+                    <img id="stamp-preview" class="max-h-24 hidden" alt="Печать" />
+                    <span id="stamp-empty" class="text-xs text-slate-400 px-3 text-center">Самозанятым печать не нужна</span>
+                  </div>
+                  <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs">
+                    <label class="font-semibold text-primary cursor-pointer">Загрузить фото печати<input type="file" accept="image/*" id="stamp-file" class="hidden" /></label>
+                    <button type="button" id="stamp-gen" class="font-semibold text-primary only-not-self">Сделать печать</button>
+                    <button type="button" id="stamp-clear" class="font-semibold text-slate-500 hover:text-slate-800">Убрать</button>
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-1">Белый фон с фото убирается автоматически.</p>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+
+          <!-- ===== Режим: квитанции ===== -->
+          <div data-show="receipts" class="space-y-5 hidden">
+            <fieldset class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+              <legend class="sr-only">Квитанции</legend>
+              <h2 class="font-bold text-slate-900 mb-1">Квитанции на взносы</h2>
+              <p class="text-xs text-slate-500 mb-3">СНТ, ТСЖ, секции, кружки, родительский комитет: у каждого свой QR с его фамилией в назначении — проще сверять, кто заплатил.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                  <label class={labelCls} for="r-title">Заголовок</label>
+                  <input id="r-title" data-f="r.title" class={inputCls} />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class={labelCls} for="r-purpose">Назначение платежа <span class="font-normal text-slate-400">— {'{ФИО}'} и {'{период}'} подставятся</span></label>
+                  <input id="r-purpose" data-f="r.purpose" class={inputCls} />
+                </div>
+                <div>
+                  <label class={labelCls} for="r-period">Период</label>
+                  <input id="r-period" data-f="r.period" class={inputCls} />
+                </div>
+                <div>
+                  <label class={labelCls} for="r-sum">Сумма по умолчанию, ₽</label>
+                  <input id="r-sum" type="number" min="0" step="0.01" data-f="r.sum" class={inputCls} />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class={labelCls} for="r-list">Список — по человеку на строку, сумму можно через «;»</label>
+                  <textarea id="r-list" data-f="r.list" rows="7" class={inputCls + ' font-mono'}></textarea>
+                  <p class="text-xs text-slate-500 mt-1" id="r-count"></p>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+
+        <!-- ===== Превью ===== -->
+        <div class="min-w-0 lg:col-start-2 lg:row-start-1">
+          <div class="lg:sticky lg:top-24 space-y-3">
+            <div class="flex justify-center gap-1.5" data-show="invoice">
+              <button type="button" data-view="a4" class="view-btn px-3 py-1.5 rounded-lg text-xs font-semibold">Счёт A4</button>
+              <button type="button" data-view="card" class="view-btn px-3 py-1.5 rounded-lg text-xs font-semibold">Картинка для мессенджера</button>
+            </div>
+            <div id="demo-note" class="hidden rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <span>Это образец — впишите свои реквизиты.</span>
+              <button type="button" id="clear-demo" class="rounded-lg bg-amber-900 text-white text-xs font-semibold px-3 py-1.5">Очистить и заполнить своё</button>
+            </div>
+            <div class="rounded-2xl bg-slate-200/70 p-3 sm:p-5 flex justify-center">
+              <canvas id="preview" class="w-full max-w-[440px] h-auto bg-white shadow-xl rounded-sm"></canvas>
+            </div>
+            <p id="receipt-pages" class="text-center text-xs text-slate-500 hidden"></p>
+            <div id="err-box" class="hidden rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" data-show="invoice">
+              <button type="button" id="dl-pdf" class="dl rounded-xl bg-primary text-white font-semibold py-3 hover:opacity-90">Скачать PDF</button>
+              <button type="button" id="dl-card" class="dl rounded-xl bg-slate-900 text-white font-semibold py-3 hover:opacity-90">Картинка для клиента</button>
+              <button type="button" id="dl-qr" class="dl sm:col-span-2 rounded-xl border border-slate-300 bg-white text-slate-800 font-semibold py-2.5 text-sm hover:bg-slate-50">Только QR-код (PNG)</button>
+            </div>
+            <div class="grid grid-cols-1 gap-2 hidden" data-show="receipts">
+              <button type="button" id="dl-receipts" class="dl rounded-xl bg-primary text-white font-semibold py-3 hover:opacity-90">Скачать все квитанции (PDF)</button>
+            </div>
+
+            <div id="after-dl" class="hidden rounded-2xl border border-primary/20 bg-primary/5 p-4">
+              <div class="font-bold text-slate-900 mb-1">Принимаете оплату у клиентов на месте?</div>
+              <p class="text-sm text-slate-600 mb-3">Сделайте бесплатную QR-визитку: услуги и цены, кнопки «Позвонить» и «Написать», заявки в Telegram и сбор отзывов на Яндекс Картах.</p>
+              <a href={REGISTER_URL} id="after-dl-cta" class="inline-block rounded-xl bg-primary text-white text-sm font-semibold px-4 py-2">Сделать QR-визитку бесплатно</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-14 bg-slate-50 border-t border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-center mb-8">Как клиент оплатит</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5">
+          <div class="text-2xl mb-2">🧾</div>
+          <h3 class="font-bold mb-1">Бумажный счёт или экран</h3>
+          <p class="text-sm text-slate-600">Клиент открывает приложение банка → «Оплата по QR» и наводит камеру. Реквизиты, сумма и назначение уже заполнены.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5">
+          <div class="text-2xl mb-2">📱</div>
+          <h3 class="font-bold mb-1">Счёт пришёл в мессенджер</h3>
+          <p class="text-sm text-slate-600">Камерой свой же экран не отсканировать — поэтому отправляйте «Картинку для клиента»: на ней написано, как оплатить через «Из галереи».</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5">
+          <div class="text-2xl mb-2">🏦</div>
+          <h3 class="font-bold mb-1">Без эквайринга</h3>
+          <p class="text-sm text-slate-600">Это обычный перевод по реквизитам (ГОСТ Р 56042), не СБП: договор с банком и терминал не нужны. Комиссию, если она есть, берёт банк плательщика.</p>
+        </div>
+      </div>
+      <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-600">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5">
+          <h3 class="font-bold text-slate-900 mb-1">Самозанятым: чек всё равно в «Мой налог»</h3>
+          <p>Счёт — это просьба заплатить, а не чек. После оплаты сформируйте чек в «Мой налог», как обычно. В счёте мы это так и пишем.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5">
+          <h3 class="font-bold text-slate-900 mb-1">Данные не уходят на сервер</h3>
+          <p>Счёт собирается прямо в браузере. Реквизиты запоминаются только на этом устройстве, чтобы следующий счёт занял 10 секунд.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-14 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight text-center mb-8">Частые вопросы</h2>
+      <div class="space-y-3">
+        {faqItems.map((item) => (
+          <details class="group bg-slate-50 rounded-2xl border border-slate-200 px-5 py-4">
+            <summary class="cursor-pointer font-semibold text-slate-900 list-none flex justify-between gap-4">
+              {item.q}
+              <span class="text-primary group-open:rotate-45 transition-transform">+</span>
+            </summary>
+            <p class="mt-3 text-sm text-slate-600 leading-relaxed">{item.a}</p>
+          </details>
+        ))}
+      </div>
+      <p class="text-center text-sm text-slate-500 mt-8">
+        Подробнее: <a href="/blog/kak-vystavit-schet-na-oplatu.html" class="text-primary font-semibold hover:underline">как выставить счёт самозанятому, ИП и физлицу</a> ·
+        <a href="/blog/kvitanciya-s-qr-kodom-snt-tszh.html" class="text-primary font-semibold hover:underline">квитанции с QR для СНТ и ТСЖ</a>
+      </p>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .inv-tab[aria-selected='true'] { background: #fff; color: #0f172a; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
+  .inv-tab[aria-selected='false'] { color: #64748b; }
+  .kind-btn { border-color: #e2e8f0; color: #475569; background: #fff; }
+  .kind-btn[aria-pressed='true'] { border-color: #4f46e5; background: rgba(79, 70, 229, 0.08); color: #4338ca; }
+  .view-btn { color: #64748b; background: transparent; }
+  .view-btn[aria-pressed='true'] { background: #0f172a; color: #fff; }
+  .field-bad { border-color: #f87171 !important; }
+</style>
+
+<script>
+  import QRCode from 'qrcode';
+  import {
+    KNOWN_BANKS,
+    buildPaymentQr,
+    fillTemplate,
+    formatRub,
+    invoicePurpose,
+    invoiceTotal,
+    parseReceiptList,
+    validatePayee,
+    type Invoice,
+    type InvoiceItem,
+    type PayeeKind,
+    type PayerKind,
+  } from '../lib/invoice/model';
+  import {
+    A4,
+    CARD,
+    renderInvoice,
+    renderMessengerCard,
+    renderReceiptSheet,
+    type QrMatrix,
+    type ReceiptDraw,
+  } from '../lib/invoice/render';
+  import { buildPdf, canvasToJpeg, type PdfPage } from '../lib/card-maker/pdf';
+  import { canvasToBlob, deliverFile } from '../lib/qr-generator/deliver';
+
+  const STORE = 'qrstars_invoice_v1';
+  const DEMO_BIC = '000000000';
+  const goal = (name: string, params?: Record<string, unknown>) => (window as any).ymGoal?.(name, params);
+  const today = new Date().toISOString().slice(0, 10);
+
+  interface State {
+    mode: 'invoice' | 'receipts';
+    view: 'a4' | 'card';
+    inv: Invoice;
+    r: { title: string; purpose: string; period: string; sum: number; list: string };
+    signature: string | null;
+    stamp: string | null;
+  }
+
+  const DEMO: State = {
+    mode: 'invoice',
+    view: 'a4',
+    inv: {
+      number: '1',
+      date: today,
+      payee: {
+        // Образец: несуществующий банк (БИК 000000000), чтобы по демо-QR нельзя было
+        // случайно перевести деньги на чужой реальный счёт.
+        kind: 'selfemployed',
+        name: 'Сидоров Иван Петрович',
+        inn: '',
+        kpp: '',
+        address: '',
+        acc: '40817810000000000003',
+        bank: 'ОБРАЗЕЦ-БАНК',
+        bic: DEMO_BIC,
+        corr: '30101810000000000004',
+        signer: '',
+        phone: '+7 900 000-00-00',
+      },
+      payer: { kind: 'person', name: 'Ольга Смирнова', inn: '', address: '' },
+      items: [
+        { name: 'Замена смесителя на кухне', qty: 1, unit: 'шт', price: 2500 },
+        { name: 'Выезд мастера', qty: 1, unit: 'усл', price: 500 },
+      ],
+      basis: '',
+      dueDays: 3,
+      vatRate: null,
+    },
+    r: {
+      title: 'Квитанция: членский взнос СНТ «Ромашка»',
+      purpose: 'Членский взнос за {период}, {ФИО}',
+      period: 'ноябрь 2026',
+      sum: 1500,
+      list: 'Иванов Пётр Сергеевич, уч. 12\nСидорова Анна; 2000\nКузнецов Олег Ильич, уч. 31\nМорозова Елена, уч. 7',
+    },
+    signature: null,
+    stamp: null,
+  };
+
+  function load(): State {
+    try {
+      const raw = localStorage.getItem(STORE);
+      if (raw) {
+        const s = JSON.parse(raw) as State;
+        return { ...DEMO, ...s, inv: { ...DEMO.inv, ...s.inv, payee: { ...DEMO.inv.payee, ...s.inv?.payee }, payer: { ...DEMO.inv.payer, ...s.inv?.payer } }, r: { ...DEMO.r, ...s.r } };
+      }
+    } catch {}
+    return structuredClone(DEMO);
+  }
+  const state = load();
+  const save = () => {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(state));
+    } catch {}
+  };
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const preview = $<HTMLCanvasElement>('preview');
+
+  const isDemo = () => state.inv.payee.bic.replace(/\D/g, '') === DEMO_BIC;
+  const demoPurpose = (s: string) => (isDemo() ? `ОБРАЗЕЦ, НЕ ОПЛАЧИВАТЬ. ${s}` : s);
+
+  /* ---------- Привязка полей ---------- */
+  function getPath(path: string): unknown {
+    const [a, b] = path.split('.');
+    if (a === 'payee') return state.inv.payee[b as keyof typeof state.inv.payee];
+    if (a === 'payer') return state.inv.payer[b as keyof typeof state.inv.payer];
+    if (a === 'r') return state.r[b as keyof typeof state.r];
+    return state.inv[a as keyof Invoice];
+  }
+  function setPath(path: string, v: string) {
+    const [a, b] = path.split('.');
+    const num = (x: string) => Number(x.replace(',', '.')) || 0;
+    if (a === 'payee') (state.inv.payee as any)[b] = v;
+    else if (a === 'payer') (state.inv.payer as any)[b] = v;
+    else if (a === 'r') (state.r as any)[b] = b === 'sum' ? num(v) : v;
+    else if (a === 'vatRate') state.inv.vatRate = v === '' ? null : Number(v);
+    else if (a === 'dueDays') state.inv.dueDays = Math.max(0, Math.min(90, Math.round(num(v))));
+    else (state.inv as any)[a] = v;
+  }
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-f]').forEach((el) => {
+    const path = el.dataset.f!;
+    el.value = String(getPath(path) ?? '');
+    el.addEventListener('input', () => {
+      setPath(path, el.value);
+      if (path === 'payee.bic') autofillBank();
+      schedule();
+    });
+  });
+
+  function autofillBank() {
+    const bic = state.inv.payee.bic.replace(/\D/g, '');
+    const hint = $('bic-hint');
+    const known = KNOWN_BANKS[bic];
+    if (known) {
+      state.inv.payee.bank = known.bank;
+      state.inv.payee.corr = known.corr;
+      ($('f-payee-bank') as HTMLInputElement).value = known.bank;
+      ($('f-payee-corr') as HTMLInputElement).value = known.corr;
+      hint.textContent = `✓ ${known.bank} — банк и корр. счёт подставлены`;
+      hint.classList.remove('hidden');
+    } else hint.classList.add('hidden');
+  }
+
+  /* ---------- Переключатели ---------- */
+  function pressGroup(sel: string, attr: string, val: string) {
+    document.querySelectorAll<HTMLElement>(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === val)));
+  }
+  document.querySelectorAll<HTMLButtonElement>('#payee-kind .kind-btn').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.inv.payee.kind = b.dataset.kind as PayeeKind;
+      schedule();
+    }),
+  );
+  document.querySelectorAll<HTMLButtonElement>('#payer-kind .kind-btn').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.inv.payer.kind = b.dataset.kind as PayerKind;
+      schedule();
+    }),
+  );
+  document.querySelectorAll<HTMLButtonElement>('.inv-tab').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.mode = b.dataset.mode as State['mode'];
+      goal('invoice_mode', { mode: state.mode });
+      schedule();
+    }),
+  );
+  document.querySelectorAll<HTMLButtonElement>('.view-btn').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.view = b.dataset.view as State['view'];
+      goal('invoice_view', { view: state.view });
+      schedule();
+    }),
+  );
+
+  function syncChrome() {
+    const k = state.inv.payee.kind;
+    pressGroup('#payee-kind .kind-btn', 'kind', k);
+    pressGroup('#payer-kind .kind-btn', 'kind', state.inv.payer.kind);
+    pressGroup('.view-btn', 'view', state.view);
+    document.querySelectorAll<HTMLElement>('.inv-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === state.mode)));
+    document.querySelectorAll<HTMLElement>('[data-show]').forEach((el) => el.classList.toggle('hidden', el.dataset.show !== state.mode));
+    document.querySelectorAll<HTMLElement>('.only-company').forEach((el) => el.classList.toggle('hidden', k !== 'company'));
+    document.querySelectorAll<HTMLElement>('.only-not-company').forEach((el) => el.classList.toggle('hidden', k === 'company'));
+    document.querySelectorAll<HTMLElement>('.only-not-self').forEach((el) => el.classList.toggle('hidden', k === 'selfemployed'));
+    document.querySelectorAll<HTMLElement>('.payer-company').forEach((el) => el.classList.toggle('hidden', state.inv.payer.kind !== 'company'));
+    $('lbl-payee-name').textContent = k === 'company' ? 'Название организации' : k === 'ip' ? 'ФИО предпринимателя' : 'ФИО полностью';
+    $('stamp-empty').textContent = k === 'selfemployed' ? 'Самозанятым печать не нужна' : 'Нет печати';
+    $('receipt-pages').classList.toggle('hidden', state.mode !== 'receipts');
+  }
+
+  /* ---------- Позиции ---------- */
+  const itemsBox = $('items');
+  function renderItems() {
+    itemsBox.innerHTML = '';
+    state.inv.items.forEach((it, i) => {
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-[minmax(0,1fr)_56px_92px_28px] sm:grid-cols-[minmax(0,1fr)_64px_60px_100px_28px] gap-1.5 items-center';
+      const inp = (key: keyof InvoiceItem, cls: string, ph: string, type = 'text') => {
+        const el = document.createElement('input');
+        el.type = type;
+        el.placeholder = ph;
+        el.value = String(it[key] ?? '');
+        el.className = `w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm ${cls}`;
+        if (type === 'number') {
+          el.min = '0';
+          el.step = 'any';
+        }
+        el.addEventListener('input', () => {
+          (it as any)[key] = type === 'number' ? Number(el.value) || 0 : el.value;
+          schedule();
+        });
+        return el;
+      };
+      row.append(inp('name', '', 'Услуга или товар'), inp('qty', 'text-right', 'Кол-во', 'number'));
+      const unit = inp('unit', 'text-center hidden sm:block', 'Ед.');
+      row.append(unit, inp('price', 'text-right', 'Цена', 'number'));
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.textContent = '×';
+      del.title = 'Удалить';
+      del.className = 'text-slate-400 hover:text-red-600 text-lg leading-none';
+      del.addEventListener('click', () => {
+        state.inv.items.splice(i, 1);
+        if (!state.inv.items.length) state.inv.items.push({ name: '', qty: 1, unit: 'шт', price: 0 });
+        renderItems();
+        schedule();
+      });
+      row.append(del);
+      itemsBox.append(row);
+    });
+  }
+  $('add-item').addEventListener('click', () => {
+    state.inv.items.push({ name: '', qty: 1, unit: 'шт', price: 0 });
+    renderItems();
+    schedule();
+  });
+
+  /* ---------- QR ---------- */
+  function matrix(text: string): QrMatrix {
+    const m = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules;
+    return { size: m.size, get: (x, y) => !!m.get(y, x) };
+  }
+
+  /* ---------- Картинки подписи и печати ---------- */
+  const imgCache = new Map<string, HTMLImageElement>();
+  function img(src: string | null): HTMLImageElement | null {
+    if (!src) return null;
+    let im = imgCache.get(src);
+    if (!im) {
+      im = new Image();
+      im.onload = () => schedule();
+      im.src = src;
+      imgCache.set(src, im);
+    }
+    return im.complete && im.naturalWidth ? im : null;
+  }
+
+  /** Фото на белом фоне → PNG с прозрачностью, обрезанный по содержимому. */
+  async function cutout(file: File, max = 700, tint?: string): Promise<string> {
+    const bmp = await createImageBitmap(file);
+    const r = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * r);
+    c.height = Math.round(bmp.height * r);
+    const x = c.getContext('2d')!;
+    x.drawImage(bmp, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const l = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / 255;
+      const a = Math.max(0, Math.min(1, (0.86 - l) / 0.3));
+      d.data[i + 3] = Math.round(a * 255);
+      if (tint) {
+        const [tr, tg, tb] = [1, 3, 5].map((o) => parseInt(tint.slice(o, o + 2), 16));
+        d.data[i] = tr;
+        d.data[i + 1] = tg;
+        d.data[i + 2] = tb;
+      }
+    }
+    x.putImageData(d, 0, 0);
+    return c.toDataURL('image/png');
+  }
+
+  function generateStamp(): string {
+    const p = state.inv.payee;
+    const S = 600;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const x = c.getContext('2d')!;
+    const ink = 'rgba(30, 58, 160, 0.9)';
+    x.strokeStyle = ink;
+    x.fillStyle = ink;
+    x.lineWidth = 9;
+    x.beginPath();
+    x.arc(S / 2, S / 2, S / 2 - 10, 0, Math.PI * 2);
+    x.stroke();
+    x.lineWidth = 4;
+    x.beginPath();
+    x.arc(S / 2, S / 2, S / 2 - 78, 0, Math.PI * 2);
+    x.stroke();
+    const ring =
+      (p.kind === 'ip' ? `ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ ${p.name}` : p.name).toUpperCase() + (p.inn ? ` • ИНН ${p.inn} • ` : ' • ');
+    x.font = '600 34px Arial, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    const radius = S / 2 - 44;
+    const total = Array.from(ring).reduce((s, ch) => s + x.measureText(ch).width, 0);
+    const scale = Math.min(1, (Math.PI * 2 * radius * 0.97) / total);
+    x.font = `600 ${Math.floor(34 * scale)}px Arial, sans-serif`;
+    let ang = -Math.PI / 2;
+    for (const ch of ring) {
+      const w = x.measureText(ch).width;
+      ang += w / 2 / radius;
+      x.save();
+      x.translate(S / 2 + radius * Math.cos(ang), S / 2 + radius * Math.sin(ang));
+      x.rotate(ang + Math.PI / 2);
+      x.fillText(ch, 0, 0);
+      x.restore();
+      ang += w / 2 / radius;
+    }
+    const center = p.kind === 'ip' ? (p.name.split(/\s+/)[0] || 'ИП').toUpperCase() : p.name.replace(/^(ООО|АО)\s*/i, '').replace(/[«»"]/g, '').toUpperCase();
+    x.font = '800 52px Arial, sans-serif';
+    const w = x.measureText(center).width;
+    if (w > 300) x.font = `800 ${Math.floor((52 * 300) / w)}px Arial, sans-serif`;
+    x.fillText(center, S / 2, S / 2 + 4);
+    x.font = '600 30px Arial, sans-serif';
+    x.fillText(p.kind === 'ip' ? 'ИП' : 'ООО', S / 2, S / 2 - 62);
+    x.fillText('* ДЛЯ ДОКУМЕНТОВ *', S / 2, S / 2 + 66);
+    return c.toDataURL('image/png');
+  }
+
+  function syncStamp() {
+    const pv = $<HTMLImageElement>('stamp-preview');
+    pv.classList.toggle('hidden', !state.stamp);
+    $('stamp-empty').classList.toggle('hidden', !!state.stamp);
+    if (state.stamp) pv.src = state.stamp;
+  }
+  $<HTMLInputElement>('stamp-file').addEventListener('change', async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    state.stamp = await cutout(f, 700);
+    syncStamp();
+    schedule();
+  });
+  $('stamp-gen').addEventListener('click', () => {
+    state.stamp = generateStamp();
+    syncStamp();
+    schedule();
+  });
+  $('stamp-clear').addEventListener('click', () => {
+    state.stamp = null;
+    syncStamp();
+    schedule();
+  });
+
+  /* ---------- Подпись пальцем ---------- */
+  const pad = $<HTMLCanvasElement>('sig-pad');
+  const pctx = pad.getContext('2d')!;
+  let drawing = false;
+  let last: [number, number] | null = null;
+  let dirty = false;
+  function sizePad() {
+    const r = pad.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    pad.width = Math.round(r.width * dpr);
+    pad.height = Math.round(r.height * dpr);
+    pctx.scale(dpr, dpr);
+    pctx.lineCap = 'round';
+    pctx.lineJoin = 'round';
+    pctx.strokeStyle = '#1e2a78';
+    pctx.lineWidth = 2.4;
+    if (state.signature) {
+      const im = new Image();
+      im.onload = () => {
+        const s = Math.min(r.width / im.width, r.height / im.height) * 0.9;
+        pctx.drawImage(im, (r.width - im.width * s) / 2, (r.height - im.height * s) / 2, im.width * s, im.height * s);
+      };
+      im.src = state.signature;
+    }
+  }
+  const pos = (e: PointerEvent): [number, number] => {
+    const r = pad.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    drawing = true;
+    last = pos(e);
+    pad.setPointerCapture(e.pointerId);
+    if (!dirty && state.signature) {
+      pctx.clearRect(0, 0, pad.width, pad.height);
+    }
+    dirty = true;
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (!drawing || !last) return;
+    const p = pos(e);
+    pctx.beginPath();
+    pctx.moveTo(...last);
+    pctx.lineTo(...p);
+    pctx.stroke();
+    last = p;
+  });
+  const finish = () => {
+    if (!drawing) return;
+    drawing = false;
+    state.signature = trimCanvas(pad);
+    schedule();
+  };
+  pad.addEventListener('pointerup', finish);
+  pad.addEventListener('pointerleave', finish);
+  $('sig-clear').addEventListener('click', () => {
+    pctx.clearRect(0, 0, pad.width, pad.height);
+    state.signature = null;
+    dirty = false;
+    schedule();
+  });
+  $<HTMLInputElement>('sig-file').addEventListener('change', async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    state.signature = await cutout(f, 900, '#1e2a78');
+    dirty = false;
+    pctx.clearRect(0, 0, pad.width, pad.height);
+    sizePad();
+    schedule();
+  });
+
+  function trimCanvas(c: HTMLCanvasElement): string | null {
+    const x = c.getContext('2d')!;
+    const { data, width, height } = x.getImageData(0, 0, c.width, c.height);
+    let x0 = width, y0 = height, x1 = -1, y1 = -1;
+    for (let y = 0; y < height; y++)
+      for (let xx = 0; xx < width; xx++)
+        if (data[(y * width + xx) * 4 + 3] > 10) {
+          if (xx < x0) x0 = xx;
+          if (xx > x1) x1 = xx;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 < 0) return null;
+    const out = document.createElement('canvas');
+    out.width = x1 - x0 + 1;
+    out.height = y1 - y0 + 1;
+    out.getContext('2d')!.drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out.toDataURL('image/png');
+  }
+
+  /* ---------- Проверка и отрисовка ---------- */
+  function showErrors(): boolean {
+    const pe = state.inv.payee;
+    const blank = !pe.name.trim() && !pe.acc.trim() && !pe.bic.trim();
+    // Пустую форму не заливаем красным — просто ждём реквизиты.
+    const errs = blank ? {} : validatePayee(pe);
+    document.querySelectorAll<HTMLElement>('[data-err]').forEach((el) => {
+      const key = el.dataset.err!;
+      const msg = errs[key];
+      el.textContent = msg ?? '';
+      el.classList.toggle('hidden', !msg);
+      const input = document.querySelector<HTMLElement>(`[data-f="payee.${key}"]`);
+      input?.classList.toggle('field-bad', !!msg);
+    });
+    const ok = !blank && Object.keys(errs).length === 0;
+    const box = $('err-box');
+    box.classList.toggle('hidden', ok);
+    box.className = box.className.replace(/\b(bg|border|text)-(red|slate)-\d+\b/g, '').trim();
+    box.classList.add(...(blank ? ['bg-slate-100', 'border-slate-200', 'text-slate-700'] : ['bg-red-50', 'border-red-200', 'text-red-700']));
+    box.textContent = ok ? '' : blank ? 'Впишите реквизиты получателя — появится QR-код.' : 'Проверьте реквизиты — пока они с ошибкой, QR-код не рисуется.';
+    $('demo-note').classList.toggle('hidden', !isDemo());
+    document.querySelectorAll<HTMLButtonElement>('.dl').forEach((b) => {
+      b.disabled = !ok;
+      b.classList.toggle('opacity-40', !ok);
+    });
+    return ok;
+  }
+
+  function invoiceQr(): QrMatrix {
+    const inv = state.inv;
+    return matrix(
+      buildPaymentQr({
+        payee: inv.payee,
+        sum: invoiceTotal(inv),
+        purpose: demoPurpose(invoicePurpose(inv)),
+      }),
+    );
+  }
+
+  function receiptRows(): ReceiptDraw[] {
+    return parseReceiptList(state.r.list, state.r.sum).map((row) => {
+      const purpose = fillTemplate(state.r.purpose, row, state.r.period);
+      return {
+        payerName: row.name,
+        sum: row.sum,
+        purpose,
+        qr: matrix(buildPaymentQr({ payee: state.inv.payee, sum: row.sum, purpose: demoPurpose(purpose) })),
+      };
+    });
+  }
+
+  const extras = () => ({ signature: img(state.signature), stamp: img(state.stamp) });
+
+  function draw() {
+    syncChrome();
+    $('total').textContent = `${formatRub(invoiceTotal(state.inv))} ₽`;
+    const ok = showErrors();
+    if (state.mode === 'invoice') {
+      if (state.view === 'card') {
+        preview.style.aspectRatio = `${CARD.w} / ${CARD.h}`;
+        renderMessengerCard(preview, state.inv, ok ? invoiceQr() : null, 5);
+      } else {
+        preview.style.aspectRatio = `${A4.w} / ${A4.h}`;
+        renderInvoice(preview, state.inv, ok ? invoiceQr() : null, 4, extras());
+      }
+    } else {
+      preview.style.aspectRatio = `${A4.w} / ${A4.h}`;
+      const rows = ok ? receiptRows() : [];
+      $('r-count').textContent = `${rows.length} ${rows.length % 10 === 1 && rows.length % 100 !== 11 ? 'квитанция' : 'квитанций'} · ${Math.ceil(rows.length / 2) || 0} стр. A4 · итого ${formatRub(rows.reduce((s, r) => s + r.sum, 0))} ₽`;
+      $('receipt-pages').textContent = rows.length > 2 ? `Показана первая страница из ${Math.ceil(rows.length / 2)}` : '';
+      renderReceiptSheet(preview, state.inv.payee, state.r.title, rows.slice(0, 2), 4);
+    }
+    save();
+  }
+  let raf = 0;
+  function schedule() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(draw);
+  }
+
+  /* ---------- Скачивание ---------- */
+  function canDownload(): boolean {
+    if (!showErrors()) return false;
+    if (isDemo()) {
+      const box = $('err-box');
+      box.textContent = 'Сейчас в форме образец. Впишите реквизиты своего счёта — тогда QR-код можно будет скачать.';
+      box.classList.remove('hidden');
+      document.getElementById('f-payee-name')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      goal('invoice_demo_blocked');
+      return false;
+    }
+    return true;
+  }
+  const dlParams = (format: string) => ({
+    format,
+    payee: state.inv.payee.kind,
+    payer: state.inv.payer.kind,
+    items: state.inv.items.filter((i) => i.name.trim()).length,
+    signature: !!state.signature,
+    stamp: !!state.stamp,
+  });
+  const DPI_K = 300 / 25.4;
+  const fileBase = () => `schet-${state.inv.number || 'bez-nomera'}`;
+  function afterDownload() {
+    $('after-dl').classList.remove('hidden');
+  }
+  function bumpNumber() {
+    const n = Number(state.inv.number);
+    if (Number.isFinite(n) && String(n) === state.inv.number) {
+      state.inv.number = String(n + 1);
+      ($('f-number') as HTMLInputElement).value = state.inv.number;
+    }
+  }
+
+  $('dl-pdf').addEventListener('click', async () => {
+    if (!canDownload()) return;
+    const c = document.createElement('canvas');
+    renderInvoice(c, state.inv, invoiceQr(), DPI_K, extras());
+    const page: PdfPage = { jpeg: await canvasToJpeg(c, 0.92), pxW: c.width, pxH: c.height, wMm: A4.w, hMm: A4.h };
+    await deliverFile(buildPdf([page], `Счёт № ${state.inv.number}`), `${fileBase()}.pdf`, false);
+    goal('invoice_download', dlParams('pdf'));
+    bumpNumber();
+    afterDownload();
+    schedule();
+  });
+  $('dl-card').addEventListener('click', async () => {
+    if (!canDownload()) return;
+    const c = document.createElement('canvas');
+    renderMessengerCard(c, state.inv, invoiceQr(), 10);
+    await deliverFile(await canvasToBlob(c, 'image/png'), `${fileBase()}.png`, true);
+    goal('invoice_download', dlParams('card'));
+    afterDownload();
+  });
+  $('dl-qr').addEventListener('click', async () => {
+    if (!canDownload()) return;
+    const m = invoiceQr();
+    const c = document.createElement('canvas');
+    const cell = 16;
+    c.width = c.height = (m.size + 8) * cell;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#000';
+    for (let r = 0; r < m.size; r++) for (let cc = 0; cc < m.size; cc++) if (m.get(cc, r)) x.fillRect((cc + 4) * cell, (r + 4) * cell, cell, cell);
+    await deliverFile(await canvasToBlob(c, 'image/png'), `${fileBase()}-qr.png`, true);
+    goal('invoice_download', dlParams('qr'));
+    afterDownload();
+  });
+  $('dl-receipts').addEventListener('click', async () => {
+    if (!canDownload()) return;
+    const rows = receiptRows();
+    if (!rows.length) return;
+    const pages: PdfPage[] = [];
+    const k = 220 / 25.4;
+    for (let i = 0; i < rows.length; i += 2) {
+      const c = document.createElement('canvas');
+      renderReceiptSheet(c, state.inv.payee, state.r.title, rows.slice(i, i + 2), k);
+      pages.push({ jpeg: await canvasToJpeg(c, 0.9), pxW: c.width, pxH: c.height, wMm: A4.w, hMm: A4.h });
+    }
+    await deliverFile(buildPdf(pages, state.r.title), 'kvitancii.pdf', false);
+    goal('receipts_download', { count: rows.length, payee: state.inv.payee.kind });
+    afterDownload();
+  });
+
+  /* ---------- Очистить образец ---------- */
+  $('clear-demo').addEventListener('click', () => {
+    const kind = state.inv.payee.kind;
+    state.inv.payee = { kind, name: '', inn: '', kpp: '', address: '', acc: '', bank: '', bic: '', corr: '', signer: '', phone: '' };
+    state.inv.payer = { kind: state.inv.payer.kind, name: '', inn: '', address: '' };
+    state.inv.items = [{ name: '', qty: 1, unit: 'шт', price: 0 }];
+    state.inv.number = '1';
+    document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[data-f]').forEach((el) => {
+      el.value = String(getPath(el.dataset.f!) ?? '');
+    });
+    renderItems();
+    goal('invoice_clear_demo');
+    schedule();
+    ($('f-payee-name') as HTMLInputElement).focus();
+  });
+  $('after-dl-cta').addEventListener('click', () => goal('invoice_register'));
+
+  /* ---------- Старт ---------- */
+  renderItems();
+  syncStamp();
+  autofillBank();
+  requestAnimationFrame(sizePad);
+  goal('invoice_visit');
+  window.addEventListener('resize', () => {
+    if (!dirty) sizePad();
+  });
+  schedule();
+</script>

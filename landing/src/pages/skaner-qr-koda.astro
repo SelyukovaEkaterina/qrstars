@@ -1,0 +1,168 @@
+---
+import Layout from '../layouts/Layout.astro';
+import QrScannerTool from '../components/QrScannerTool.astro';
+import Faq from '../components/seo/Faq.astro';
+import RelatedPages from '../components/seo/RelatedPages.astro';
+import { registerUrl } from '../lib/utm';
+
+const DYNAMIC_URL = registerUrl('skaner-dynamic', Astro.url.searchParams, { campaign: 'qr_scanner', intent: 'redirect' });
+
+const ways = [
+  { icon: 'fa-image', title: 'По фото или картинке', text: 'Нажмите «Выбрать фото» и укажите снимок из галереи или файл на компьютере. Подойдут JPG, PNG и WebP.' },
+  { icon: 'fa-desktop', title: 'С экрана компьютера', text: 'Сделайте скриншот области с кодом (Win + Shift + S, на Mac — Ctrl + ⌘ + Shift + 4) и вставьте его сюда через Ctrl + V или ⌘ + V.' },
+  { icon: 'fa-mobile-screen', title: 'С экрана самого телефона', text: 'Код пришёл в чат или открыт на сайте, а второго телефона нет. Сделайте скриншот и загрузите его из галереи.' },
+  { icon: 'fa-camera', title: 'Через камеру онлайн', text: 'Нажмите «Включить камеру» и покажите ей код. Работает с камерой телефона и веб-камерой ноутбука.' },
+];
+
+const contents = [
+  ['Ссылка', 'Адрес в коде, все редиректы и страница, которая откроется в конце'],
+  ['Wi‑Fi', 'Имя сети, пароль и тип защиты: удобно, чтобы подключить ноутбук'],
+  ['Оплата по СБП', 'Одноразовый код или многоразовый, сумма, если она записана'],
+  ['Квитанция', 'Получатель, счёт, банк, ИНН, назначение и сумма платежа'],
+  ['Кассовый чек', 'Дата, сумма и номера ФН, ФД, ФПД для проверки в приложении ФНС'],
+  ['Контакт', 'Имя, телефон, email, компания и адрес из визитки vCard'],
+  ['Телефон, SMS, письмо', 'Номер или адрес и заготовленный текст'],
+  ['Событие, точка на карте, текст', 'Дата и место, координаты или сам текст'],
+];
+
+const faqItems = [
+  {
+    q: 'Как отсканировать QR-код без телефона?',
+    a: 'Откройте эту страницу на компьютере и загрузите картинку с кодом: выберите файл, перетащите его в окно или вставьте скриншот через Ctrl + V. Если код напечатан на бумаге, включите веб-камеру и покажите его ей. Приложение ставить не нужно.',
+  },
+  {
+    q: 'Как отсканировать QR-код с экрана телефона, если телефон один?',
+    a: 'Сделайте скриншот экрана с кодом, откройте эту страницу в браузере телефона, нажмите «Выбрать фото» и укажите скриншот. Результат появится сразу под картинкой.',
+  },
+  {
+    q: 'Как узнать, куда ведёт QR-код, и не открывать ссылку?',
+    a: 'Загрузите фото кода. Мы покажем адрес из него, а затем пройдём по редиректам на своём сервере и выведем всю цепочку: что было до редиректа, промежуточные адреса и конечную страницу. На вашем устройстве ничего не откроется, пока вы сами не нажмёте «Открыть ссылку».',
+  },
+  {
+    q: 'Всегда ли видна вся цепочка редиректов?',
+    a: 'Почти всегда. Мы видим обычные редиректы сервера и перенаправления в разметке страницы. Не видим те, что запускает скрипт уже после загрузки. Кроме того, некоторые сайты ведут телефон и компьютер или разные страны на разные адреса, поэтому у вас конечная страница может отличаться.',
+  },
+  {
+    q: 'Можно ли понять, что QR-код безопасный?',
+    a: 'Стопроцентной проверки не даёт ни один сканер, и мы не ставим отметку «безопасно». Зато видно главное: настоящий адрес сайта, скрытые за короткой ссылкой переходы, IP вместо имени сайта, ссылку на установочный файл. Если код обещал банк или Госуслуги, а конечный адрес другой, не вводите там данные.',
+  },
+  {
+    q: 'Куда попадает моё фото?',
+    a: 'Никуда: картинка читается прямо в браузере и остаётся на вашем устройстве. Если в коде обычная ссылка, на наш сервер уходит только её адрес, чтобы проверить редиректы, и мы его не сохраняем. Ссылки, похожие на платёжные, личные или одноразовые, проверяем только по вашей кнопке.',
+  },
+  {
+    q: 'Почему QR-код не читается по фото?',
+    a: 'Чаще всего код слишком мелкий в кадре, снят под углом, смазан, засвечен или у него обрезаны края. Обрежьте фото вокруг кода, но оставьте белое поле, либо переснимите прямо и при ровном свете. Если логотип закрывает большую часть кода или один из трёх угловых квадратов повреждён, прочитать его может не получиться.',
+  },
+  {
+    q: 'Читает ли сканер штрихкоды и «Честный знак»?',
+    a: 'Нет, только QR-коды. На товарах с маркировкой «Честный знак» стоит другой код, DataMatrix: он без трёх больших квадратов по углам. Его проверяют в приложении «Честный знак».',
+  },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      name: 'Сканер QR-кода онлайн QrStars',
+      url: 'https://qrstars.ru/skaner-qr-koda.html',
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Any',
+      browserRequirements: 'Requires JavaScript',
+      inLanguage: 'ru-RU',
+      description: 'Читает QR-код по фото, скриншоту или через камеру и показывает, куда ведёт ссылка после редиректов.',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'RUB' },
+      publisher: { '@id': 'https://qrstars.ru/#organization' },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faqItems.map((i) => ({ '@type': 'Question', name: i.q, acceptedAnswer: { '@type': 'Answer', text: i.a } })),
+    },
+  ],
+};
+---
+
+<Layout
+  title="Сканер QR-кода онлайн: прочитать по фото или с камеры"
+  description="Отсканируйте QR-код онлайн без телефона и приложений: загрузите фото, вставьте скриншот или включите камеру. Покажем, что в коде и куда ведёт ссылка после редиректов."
+>
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+  <section class="pt-20 pb-12 lg:pt-24 lg:pb-16 bg-gradient-to-b from-indigo-50/60 to-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 text-center">
+      <h1 class="text-[1.75rem] leading-[1.15] md:text-4xl lg:text-[2.75rem] font-extrabold tracking-tight text-slate-900">
+        Сканер QR-кода онлайн
+      </h1>
+      <p class="mt-3 mb-6 text-base lg:text-lg text-slate-600">
+        Прочитайте QR-код по фото, скриншоту или через камеру, если телефона нет под рукой. Покажем, что внутри и куда на самом деле ведёт ссылка.
+      </p>
+      <QrScannerTool />
+    </div>
+  </section>
+
+  <section class="py-12 lg:py-16 bg-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Как отсканировать QR-код онлайн</h2>
+      <div class="mt-6 grid gap-4 sm:grid-cols-2">
+        {ways.map((w) => (
+          <div class="rounded-2xl border border-slate-200 p-5">
+            <i class={`fa-solid ${w.icon} text-primary text-xl`} aria-hidden="true"></i>
+            <h3 class="mt-2 font-bold text-slate-900">{w.title}</h3>
+            <p class="mt-1 text-sm text-slate-600">{w.text}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="py-12 lg:py-16 bg-slate-50 border-y border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-2">
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Куда ведёт QR-код: адрес до и после редиректа</h2>
+        <div class="mt-4 space-y-3 text-slate-700">
+          <p>В коде часто записан не сам сайт, а короткая ссылка. Она перенаправляет на другой адрес, иногда через несколько промежуточных. Камера телефона показывает только первый.</p>
+          <p>Сканер проходит эту цепочку за вас и показывает каждый шаг: что записано в коде, через какие адреса идёт переход и какая страница откроется в конце.</p>
+          <p>Так устроены и обычные динамические QR-коды: владелец меняет страницу, а напечатанный код остаётся прежним. Насторожиться стоит, если конечный сайт не похож на тот, что обещала табличка или письмо.</p>
+        </div>
+      </div>
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Что можно узнать из QR-кода</h2>
+        <dl class="mt-4 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white">
+          {contents.map(([name, text]) => (
+            <div class="px-5 py-3 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-4">
+              <dt class="font-semibold text-slate-900">{name}</dt>
+              <dd class="text-sm text-slate-600">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-12 lg:py-16 bg-white">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="rounded-3xl bg-slate-950 text-white p-6 sm:p-10">
+        <h2 class="text-2xl sm:text-3xl font-extrabold">Нужен свой QR-код?</h2>
+        <p class="mt-3 text-slate-300">
+          Для разовой ссылки хватит бесплатного генератора без регистрации. Если адрес может поменяться, сделайте динамический код: ссылку правите в кабинете, перепечатывать ничего не нужно, а сканы видны в статистике.
+        </p>
+        <div class="mt-6 flex flex-col sm:flex-row gap-3">
+          <a href={DYNAMIC_URL} data-goal="qr_scan_register" class="inline-flex justify-center items-center bg-primary text-white px-6 py-3.5 rounded-xl font-bold hover:bg-indigo-500 transition">Создать динамический QR</a>
+          <a href="/free-qr-generator.html" data-goal="qr_generator_link" data-goal-params='{"source":"scanner"}' class="inline-flex justify-center items-center bg-white/10 px-6 py-3.5 rounded-xl font-bold hover:bg-white/20 transition">Открыть генератор</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <Faq items={faqItems} title="Вопросы о сканировании QR-кодов" />
+  <RelatedPages
+    links={[
+      { href: '/free-qr-generator.html', label: 'Генератор QR-кодов' },
+      { href: '/qr-kod-iz-ssylki.html', label: 'QR-код из ссылки' },
+      { href: '/dynamic-qr.html', label: 'Динамические QR-коды' },
+      { href: '/qr-kod-dlya-wifi.html', label: 'QR-код для Wi‑Fi' },
+      { href: '/qr-kod-sbp.html', label: 'QR-код СБП' },
+    ]}
+  />
+</Layout>
