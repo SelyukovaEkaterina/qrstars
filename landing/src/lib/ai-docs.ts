@@ -95,7 +95,7 @@ export const KEY_PAGES: Array<{ href: string; title: string; note: string }> = [
   { href: `${SITE}/qr-vizitka-mastera.html`, title: 'QR-визитка мастера', note: 'для электриков, сантехников и мастеров на выезде' },
   { href: `${SITE}/file-sharing.html`, title: 'QR-файлы', note: 'PDF и документы по QR' },
   { href: `${SITE}/free-qr-generator.html`, title: 'Бесплатный генератор QR', note: 'статические QR без регистрации, PNG/SVG' },
-  { href: `${SITE}/3d-qr-kod.html`, title: '3D QR-код для видео', note: 'объёмный анимированный QR со значком YouTube, VK, RUTUBE или Telegram; MP4 1:1 и 9:16, зелёный фон для хромакея; один ролик в день бесплатно без регистрации, на PRO без лимита' },
+  { href: `${SITE}/3d-qr-kod.html`, title: '3D QR-код для видео', note: 'объёмный анимированный QR со своим логотипом или значком YouTube, VK, RUTUBE, Telegram; 10 стилей, настройка движения; MP4 1:1 и 9:16, зелёный фон для хромакея; один ролик в день бесплатно без регистрации, на PRO без лимита' },
   { href: `${SITE}/konstruktor-vizitok.html`, title: 'Конструктор визиток', note: 'бумажные визитки с QR, PDF для типографии' },
   { href: `${SITE}/qr-kod-dlya-3d-pechati.html`, title: 'QR-код для 3D-печати', note: 'бесплатный STL таблички или брелока со своей ссылкой; динамический QR для печати — PRO' },
   { href: `${SITE}/otraslevye-resheniya.html`, title: 'Отраслевые решения', note: 'HoReCa, бьюти, клиники, автосервисы' },

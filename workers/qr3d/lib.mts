@@ -9,12 +9,12 @@ Object.assign(globalThis, globals);
 export const gpu = create([]);
 export const matrixOf = (text: string) => QRCode.create(text, { errorCorrectionLevel: qr3dEcc(text) }).modules as unknown as Qr3dDesign["matrix"];
 
-export type RenderJob = { text: string; style: string; badge: string; format: string; quality: string; background: string; loops: number };
+export type RenderJob = { text: string; style: string; badge: string; format: string; quality: string; background: string; loops: number; motion?: Qr3dDesign["motion"] };
 
 /** Ролик в файл: кадры сразу уходят в ffmpeg, цикл повторяется без пересчёта. */
 export async function renderVideo(job: RenderJob, file: string, onProgress: (done: number) => void = () => {}, light?: { spp: number; passes: number }) {
-  const s = { ...qr3dSize(job.format, job.quality), ...light }, r = await Qr3dRenderer.create(gpu, s.width, s.height);
-  const design = { matrix: matrixOf(job.text), style: job.style, badge: job.badge, background: job.background } as Qr3dDesign;
+  const s = { ...qr3dSize(job.format, job.quality, job.motion?.speed), ...light }, r = await Qr3dRenderer.create(gpu, s.width, s.height);
+  const design = { matrix: matrixOf(job.text), style: job.style, badge: job.badge, background: job.background, motion: job.motion } as Qr3dDesign;
   const gop = `split=${job.loops}${Array.from({ length: job.loops }, (_, i) => `[l${i}]`).join("")};${Array.from({ length: job.loops }, (_, i) => `[l${i}]`).join("")}concat=n=${job.loops}`;
   const ff = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${s.width}x${s.height}`, "-r", `${s.fps}`, "-i", "-",
     "-filter_complex", `[0]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p${job.loops > 1 ? `,${gop}` : ""}`,

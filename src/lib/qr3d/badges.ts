@@ -2,7 +2,8 @@
  * Объёмные значки в центре 3D-кода. Контуры свои, упрощённые (не файлы логотипов площадок).
  * Координаты рисунка — в модулях, y вверх. `id` уходят в очередь рендера и цели Метрики — не переименовывать.
  */
-export type Qr3dBadgeId = "none" | "play" | "vk" | "rutube" | "telegram" | "star" | "heart";
+/** `custom` — свой логотип (`logo.ts`), в списке встроенных его нет. */
+export type Qr3dBadgeId = "custom" | "none" | "play" | "vk" | "rutube" | "telegram" | "star" | "heart";
 type Pt = [number, number];
 type Shape = { polys?: Pt[][]; strokes?: { pts: Pt[]; w: number }[]; round?: number };
 
@@ -59,8 +60,9 @@ export const QR3D_BADGES: Qr3dBadge[] = [
 ];
 export const qr3dBadge = (id: string): Qr3dBadge => QR3D_BADGES.find((b) => b.id === id) ?? QR3D_BADGES[0];
 
-const SIZE = 128;
-const HALF = 4.6;
+export const BADGE_SDF_SIZE = 128;
+export const BADGE_SDF_HALF = 4.6;
+const SIZE = BADGE_SDF_SIZE, HALF = BADGE_SDF_HALF;
 function segDist(px: number, py: number, a: Pt, b: Pt): number {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const h = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy || 1)));
@@ -81,7 +83,7 @@ export function shapeDistance(s: Shape | undefined, x: number, y: number): numbe
   for (const st of s?.strokes ?? []) for (let i = 1; i < st.pts.length; i++) best = Math.min(best, segDist(x, y, st.pts[i - 1], st.pts[i]) - st.w);
   return best;
 }
-export function badgeSdf(badge: Qr3dBadge): Float32Array {
+export function badgeSdf(badge: Qr3dBadge): Float32Array<ArrayBuffer> {
   const out = new Float32Array(SIZE * SIZE * 2);
   [badge.glyph, badge.accent].forEach((shape, layer) => {
     for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++)

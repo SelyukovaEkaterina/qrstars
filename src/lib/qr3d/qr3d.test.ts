@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QR3D_BADGES, badgeSdf, shapeDistance } from "./badges";
 import { QR3D_STYLES } from "./styles";
+import { QR3D_BADGE_MOVES, QR3D_CAMERAS, QR3D_MOTION_DEFAULT, parseQr3dMotion, qr3dFrame } from "./motion";
+import { alphaSdf, buildQr3dLogo, defaultLogoMode, describeLogo } from "./logo";
 import { muxMp4 } from "./mp4";
 import { normalizeQr3dText, qr3dSize } from "./presets";
 import { markQr3dUsed, mskDay, qr3dFreeLeft } from "./quota";
@@ -66,4 +68,43 @@ test("ввод, размеры, цвет, лимит в день", () => {
   markQr3dUsed(s, now);
   assert.equal(qr3dFreeLeft(s, now), 0);
   assert.equal(qr3dFreeLeft(s, now + 3600_000), 1, "после полуночи МСК");
+});
+
+test("движение: цикл замкнут, код не проходит сквозь фон, id проверяются", () => {
+  for (const s of QR3D_STYLES) for (const c of QR3D_CAMERAS) for (const b of QR3D_BADGE_MOVES) {
+    const m = { ...QR3D_MOTION_DEFAULT, camera: c.id, amp: "strong" as const, badgeMove: b.id };
+    const near = (a: number, z: number) => { const d = Math.abs(a - z) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d) < 0.02; };
+    const a = qr3dFrame(s, QR3D_BADGES[0], 0, m), z = qr3dFrame(s, QR3D_BADGES[0], 0.99999, m);
+    assert.ok(near(a.yaw, z.yaw) && near(a.pitch, z.pitch) && near(a.badge.rotY, z.badge.rotY) && Math.abs(a.badge.z - z.badge.z) < 0.05, `${s.id}/${c.id}/${b.id}`);
+    for (let i = 0; i < 24; i++) {
+      const f = qr3dFrame(s, QR3D_BADGES[0], i / 24, m), back = 19.4 * (Math.abs(Math.sin(f.yaw)) + Math.abs(Math.sin(f.pitch))) + 1.7;
+      assert.ok(back < (f.deep ? 22 : 11) + 1.5, `${s.id}/${c.id}: ${back.toFixed(1)}`);
+    }
+  }
+  assert.equal(parseQr3dMotion({ camera: "nope" }), null);
+  assert.deepEqual(parseQr3dMotion({}), QR3D_MOTION_DEFAULT);
+  assert.deepEqual([qr3dSize("square", "fast", "slow").frames, qr3dSize("square", "fast", "fast").frames, qr3dSize("square", "hd", "fast").frames], [120, 48, 80]);
+});
+
+test("свой логотип: контур круга, режимы, зона без модулей", () => {
+  const px = new Uint8ClampedArray(256 * 256 * 4);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) if (Math.hypot(x - 127.5, y - 127.5) < 127) px.set([200, 30, 40, 255], (y * 256 + x) * 4);
+  const d = alphaSdf(new Uint8Array(px), [3, 3]);
+  assert.ok(Math.abs(d[64 * 128 + 64] + 3) < 0.12, "центр круга радиуса 3");
+  assert.ok(Math.abs(d[64 * 128 + 127] - 1.6) < 0.15, "край поля");
+  const src = describeLogo(px, 1), shape = buildQr3dLogo(src, "shape"), tile = buildQr3dLogo(src, "tile");
+  assert.deepEqual([src.transparent, src.light, src.color, defaultLogoMode(src)], [true, false, "#c81e28", "shape"]);
+  assert.ok(!shape.badge.tile && tile.badge.tile);
+  assert.equal(shape.tex[3], 255, "прозрачное залито цветом фигуры");
+  assert.equal(px[3], 0, "исходник не меняется");
+  // белый логотип без фона уходит на тёмную плашку
+  const white = describeLogo(px.map((v, i) => (i % 4 < 3 && v ? 255 : v)), 3);
+  assert.equal(defaultLogoMode(white), "tile");
+  assert.equal(buildQr3dLogo(white, "tile").badge.color, "#1b1a24");
+  for (const a of [0.1, 0.5, 1, 2, 8]) for (const m of ["tile", "shape"] as const) {
+    const l = buildQr3dLogo({ ...src, aspect: a }, m), [w, h] = l.badge.clear;
+    // зона логотипа — не больше 13% кода 29×29: коррекция H это переживает
+    assert.ok(4 * w * h < 29 * 29 * 0.13 && w <= 5.8 && h <= 5.2, `${a}/${m}: ${w.toFixed(1)}×${h.toFixed(1)}`);
+    assert.ok(Math.abs(l.half[0] / l.half[1] - a) < 0.01);
+  }
 });

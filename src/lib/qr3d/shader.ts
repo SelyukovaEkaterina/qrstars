@@ -6,6 +6,7 @@ export const QR3D_WGSL = /* wgsl */ `// Трассировщик путей дл
 @group(0) @binding(3) var<storage, read_write> O: array<u32>;   // rgba8
 @group(0) @binding(6) var<storage, read_write> B: array<vec4f>; // второй буфер шумоподавления
 @group(0) @binding(5) var<storage, read> D: array<f32>; // контуры значка: два слоя SDF 128×128 в квадрате ±4.6
+@group(0) @binding(7) var<storage, read> L: array<u32>; // свой логотип, rgba8 256×256
 @group(0) @binding(4) var<storage, read_write> G: array<vec4f>; // признаки первого попадания: альбедо, нормаль+id
 
 const PI = 3.14159265;
@@ -50,7 +51,7 @@ fn badgeLocal(p0: vec3f) -> vec3f {
 fn badgeParts(p0: vec3f) -> vec3f {
   let p = vec3f(select(-p0.x, p0.x, p0.z >= 0.0), p0.yz); // на обороте рисунок не зеркальный
   let t = P[60]; let g = sdf(p.xy, 0);
-  if (t.x <= 0.0) { return vec3f(extr(g, p.z, 1.0, 0.55), FAR, FAR); }
+  if (t.x <= 0.0) { return vec3f(extr(g, p.z, 1.0, P[63].w), FAR, FAR); }
   let ac = select(FAR, extr(sdf(p.xy, 1), p.z, 1.12, 0.14), t.w > 0.5);
   return vec3f(extr(rrb(p.xy, t.xy, t.z), p.z, 0.8, 0.38), extr(g, p.z, 1.12, 0.14), ac);
 }
@@ -61,8 +62,14 @@ fn map(id: i32, k: i32, p: vec3f) -> f32 {
     case 0 {
       let c = C[k * 2]; let N = i32(P[1].x); let h2 = P[1].x * 0.5;
       let ctr = vec3f(f32(k % N) - h2 + 0.5, h2 - f32(k / N) - 0.5, c.x + c.y * 0.5);
-      let hs = vec3f(c.z, c.z, c.y * 0.5); let r = min(P[19].w, min(c.z, c.y * 0.5) * 0.98);
-      let q = abs(p - ctr) - hs + r;
+      var hs = vec3f(c.z, c.z, c.y * 0.5); let r = min(P[19].w, min(c.z, c.y * 0.5) * 0.98); var v = p - ctr;
+      if (P[18].z > 1.5) { // кубик с шипом
+        let u = vec2f(length(v.xy) - 0.24, abs(v.z) - hs.z + 0.05); let stud = length(max(u, vec2f(0))) + min(max(u.x, u.y), 0.0) - 0.05;
+        hs.z -= 0.13; v.z += 0.13; let b = abs(v) - hs + r;
+        return min(stud, length(max(b, vec3f(0))) + min(max(b.x, max(b.y, b.z)), 0.0) - r);
+      }
+      if (P[18].z > 0.5) { let u = vec2f(length(v.xy), abs(v.z)) - hs.xz + r; return length(max(u, vec2f(0))) + min(max(u.x, u.y), 0.0) - r; } // столбик
+      let q = abs(v) - hs + r;
       return length(max(q, vec3f(0))) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
     }
     case 1 {
@@ -154,20 +161,36 @@ fn scene(ro: vec3f, rd: vec3f, tmax: f32) -> Hit {
   }
   return h;
 }
+fn texel(x: i32, y: i32) -> vec4f { let c = clamp(vec2i(x, y), vec2i(0), vec2i(255)); let v = unpack4x8unorm(L[c.y * 256 + c.x]); return vec4f(pow(v.xyz, vec3f(2.2)), v.w); }
+fn logoCol(p: vec3f, base: vec3f) -> vec3f {
+  let x = select(-p.x, p.x, p.z >= 0.0); let q = vec2f(x, -p.y) / P[63].xy; if (P[60].x > 0.0 && max(abs(q.x), abs(q.y)) > 1.0) { return base; }
+  let u = (q * 0.5 + 0.5) * 256.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+  let c = mix(mix(texel(i.x, i.y), texel(i.x + 1, i.y), f.x), mix(texel(i.x, i.y + 1), texel(i.x + 1, i.y + 1), f.x), f.y);
+  return mix(base, c.xyz, c.w);
+}
+// Светящиеся окна на стенах башен; крыши тёмные, поэтому код читается
+fn windows(k: i32, p: vec3f) -> vec3f {
+  let n = grad(0, k, p); if (abs(n.z) > 0.35) { return vec3f(0); }
+  let u = select(p.x, p.y, abs(n.x) > abs(n.y)) + P[1].x * 0.5; let c = vec2f(u * 3.0, p.z * 3.4); let f = fract(c);
+  if (f.x < 0.24 || f.x > 0.76 || f.y < 0.25 || f.y > 0.8) { return vec3f(0); }
+  let r = fract(sin(dot(vec3f(floor(c), f32(k)), vec3f(12.9898, 78.233, 37.719))) * 43758.547);
+  return select(vec3f(0), mix(vec3f(1.0, 0.55, 0.16), vec3f(1.0, 0.8, 0.5), r) * 2.6, r > 0.38);
+}
 fn shade(hh: Hit, ro: vec3f, rd: vec3f) -> Hit {
   var h = hh; let pw = ro + rd * h.t; let p = toL(pw - P[6].xyz);
   if (h.id == 5) {
     let q = length(pw.xy - vec2f(-0.25, 0.35) * P[1].y) / (P[1].y * 2.3); h.col = mix(P[7].xyz, P[8].xyz, smoothstep(0.0, 1.0, q)); h.rough = P[7].w; h.metal = 0.0;
   } else if (h.id == 6) {
     let s = P[41 + h.k * 2]; h.n = (pw - P[40 + h.k * 2].xyz) / P[40 + h.k * 2].w; h.col = s.xyz; h.rough = 0.12;
-    if (s.w > 1.5) { h.trans = 1.0; h.rough = 0.0; } else if (s.w > 0.5) { h.metal = 1.0; }
+    if (s.w > 2.5) { h.rough = 0.85; } else if (s.w > 1.5) { h.trans = 1.0; h.rough = 0.0; } else if (s.w > 0.5) { h.metal = 1.0; }
   } else if (h.id == 3 && h.k < 0) { h.n = toW(vec3f(0, 0, 1)); h.col = P[9].xyz; h.rough = P[9].w; h.metal = P[10].x; h.emis = P[9].xyz * P[10].y; }
   else {
     h.n = toW(grad(h.id, max(h.k, 0), p));
     switch h.id {
-      case 0 { h.col = C[h.k * 2 + 1].xyz; h.rough = P[19].x; h.metal = P[19].y; h.trans = P[19].z; }
+      case 0 { h.col = C[h.k * 2 + 1].xyz; h.rough = P[19].x; h.metal = P[19].y; h.trans = P[19].z; if (P[18].w > 0.5) { h.emis = windows(h.k, p); } }
       case 1 { let q = p.xy - finderC(h.k); h.col = select(P[11].xyz, P[13].xyz, max(abs(q.x), abs(q.y)) < 1.9); h.rough = P[11].w; h.metal = P[12].x; h.trans = P[12].w; }
-      case 2 { let b = badgeParts(badgeLocal(p)); h.rough = P[15].w; h.metal = P[16].y; h.col = P[15].xyz; if (min(b.y, b.z) < b.x) { h.metal = 0.0; h.col = select(P[61].xyz, P[62].xyz, b.z < b.y); } }
+      case 2 { let b = badgeParts(badgeLocal(p)); h.rough = P[15].w; h.metal = P[16].y; h.col = P[15].xyz; if (min(b.y, b.z) < b.x) { h.metal = 0.0; h.col = select(P[61].xyz, P[62].xyz, b.z < b.y); }
+        if (P[63].z > 0.5) { h.metal = 0.0; h.col = logoCol(badgeLocal(p), h.col); } }
       case 3 { h.col = P[9].xyz; h.rough = P[9].w; h.metal = P[10].x; }
       default { h.emis = tubeCol(p.xy); }
     }
@@ -196,7 +219,7 @@ fn vis(ro: vec3f, rd: vec3f, tmax: f32) -> vec3f {
     let h = scene(o, rd, tm); if (h.id < 0 || h.id == 4) { return c; }
     if (h.id == 0 && P[19].z > 0.5) { c *= sqrt(C[h.k * 2 + 1].xyz) * 0.95; }
     else if (h.id == 1 && P[12].w > 0.5) { c *= sqrt(P[11].xyz) * 0.95; }
-    else if (h.id == 6 && P[41 + h.k * 2].w > 1.5) { c *= 0.97; }
+    else if (h.id == 6 && abs(P[41 + h.k * 2].w - 2.0) < 0.5) { c *= 0.97; }
     else { return vec3f(0); }
     let s = select(0.35, 0.05, h.id == 6); o += rd * (h.t + s); tm -= h.t + s;
   }

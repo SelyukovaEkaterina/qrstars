@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { deleteObject, getPublicUrl } from "@/lib/s3";
 import { QR3D_BADGES } from "@/lib/qr3d/badges";
 import { QR3D_STYLES } from "@/lib/qr3d/styles";
+import { parseQr3dMotion, type Qr3dMotion } from "@/lib/qr3d/motion";
 import { QR3D_FORMATS, QR3D_LOOPS, QR3D_TEXT_MAX, normalizeQr3dText, qr3dEcc } from "@/lib/qr3d/presets";
 import { QR3D_MAX_MODULES } from "@/lib/qr3d/renderer";
 
@@ -17,7 +18,7 @@ const STALE_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 2;
 const KEEP_MS = 24 * 3600_000;
 
-export type Qr3dJobParams = { text: string; style: string; badge: string; format: string; quality: "fast"; background: "studio" | "green"; loops: number };
+export type Qr3dJobParams = { text: string; style: string; badge: string; format: string; quality: "fast"; background: "studio" | "green"; loops: number; motion: Qr3dMotion };
 
 const pick = <T extends string>(v: unknown, list: readonly { id: T }[]) => list.find((x) => x.id === v)?.id;
 
@@ -28,14 +29,17 @@ export function parseQr3dJob(body: unknown): { ok: true; params: Qr3dJobParams }
   if (text.length > QR3D_TEXT_MAX) return { ok: false, error: "Слишком длинная ссылка: код в ролике получится мелким." };
   const style = pick(b.style, QR3D_STYLES), badge = pick(b.badge, QR3D_BADGES), format = pick(b.format, QR3D_FORMATS);
   const loops = QR3D_LOOPS.find((l) => l === b.loops), background = b.background === "green" || b.background === "studio" ? b.background : null;
-  if (!style || !badge || !format || !loops || !background) return { ok: false, error: "Неизвестные настройки ролика." };
+  // Свой логотип сюда не доходит: картинка остаётся в браузере, такой ролик собирает устройство клиента.
+  if (b.badge === "custom") return { ok: false, error: "Ролик со своим логотипом собирается только на вашем устройстве. Для сервера выберите готовый значок." };
+  const motion = parseQr3dMotion((b.motion && typeof b.motion === "object" ? b.motion : {}) as Record<string, unknown>);
+  if (!motion || !style || !badge || !format || !loops || !background) return { ok: false, error: "Неизвестные настройки ролика." };
   try {
     if (QRCode.create(text, { errorCorrectionLevel: qr3dEcc(text) }).modules.size > QR3D_MAX_MODULES) throw new Error("size");
   } catch {
     return { ok: false, error: "Слишком длинная ссылка: код в ролике получится мелким." };
   }
   // На сервере только 720p: 1080p на N150 занял бы очередь на десятки минут.
-  return { ok: true, params: { text, style, badge, format, quality: "fast", background, loops } };
+  return { ok: true, params: { text, style, badge, format, quality: "fast", background, loops, motion } };
 }
 
 export async function isQr3dWorkerOnline(): Promise<boolean> {

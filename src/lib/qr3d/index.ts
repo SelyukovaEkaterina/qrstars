@@ -1,5 +1,7 @@
 export * from "./badges";
 export * from "./styles";
+export * from "./motion";
+export * from "./logo";
 export * from "./presets";
 export * from "./renderer";
 export * from "./session";

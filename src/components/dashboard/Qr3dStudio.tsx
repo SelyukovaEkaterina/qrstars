@@ -7,9 +7,9 @@ import { Download, Loader2, Sparkles } from "lucide-react";
 import { PLAN_PRICING, formatRub } from "@/lib/plans";
 import { downloadBlob } from "@/lib/qr-animation-export";
 import {
-  QR3D_BADGES, QR3D_FORMATS, QR3D_LOOPS, QR3D_MAX_MODULES, QR3D_QUALITIES, QR3D_STYLES, Qr3dRemoteError, Qr3dSession, formatQr3dTime,
-  normalizeQr3dText, qr3dEcc, qr3dJobText, qr3dReadable, qr3dServerAvailable, qr3dSupport, savedQr3dJob, submitQr3dJob, waitQr3dJob,
-  type Qr3dDesign, type Qr3dSupport,
+  QR3D_BADGES, QR3D_FORMATS, QR3D_LOOPS, QR3D_MAX_MODULES, QR3D_MOTION_DEFAULT, QR3D_MOTION_FIELDS, QR3D_QUALITIES, QR3D_STYLES, Qr3dRemoteError, Qr3dSession, buildQr3dLogo, defaultLogoMode, formatQr3dTime,
+  normalizeQr3dText, qr3dEcc, qr3dJobText, qr3dReadable, qr3dServerAvailable, qr3dSupport, readQr3dLogo, savedQr3dJob, submitQr3dJob, waitQr3dJob,
+  type Qr3dDesign, type Qr3dLogoMode, type Qr3dLogoSource, type Qr3dMotion, type Qr3dSupport,
 } from "@/lib/qr3d";
 import { trackEvent, trackMetrikaGoal } from "@/lib/track-event";
 import { scanUrlForCode } from "@/lib/utils";
@@ -27,7 +27,7 @@ function matrixOf(text: string): Qr3dDesign["matrix"] | null {
   }
 }
 
-function Choice({ label, value, options, onChange, disabled }: { label: string; value: string; options: { id: string; label: string; hint?: string }[]; onChange: (id: string) => void; disabled: boolean }) {
+function Choice({ label, value, options, onChange, disabled }: { label: string; value: string; options: readonly { id: string; label: string; hint?: string }[]; onChange: (id: string) => void; disabled: boolean }) {
   return (
     <fieldset disabled={disabled} className="min-w-0">
       <legend className="mb-2 text-sm font-semibold text-gray-900">{label}</legend>
@@ -49,6 +49,11 @@ export default function Qr3dStudio({ paid, initialCode }: { paid: boolean; initi
   const [code, setCode] = useState(initialCode ?? OWN_LINK);
   const [link, setLink] = useState("");
   const [s, setS] = useState<Settings>({ style: "studio", badge: "play", format: "square", background: "studio", quality: "fast", loops: "1" });
+  const [motion, setMotion] = useState<Qr3dMotion>(QR3D_MOTION_DEFAULT);
+  const [logoSrc, setLogoSrc] = useState<Qr3dLogoSource | null>(null);
+  const [logoMode, setLogoMode] = useState<Qr3dLogoMode>("tile");
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [support, setSupport] = useState<Qr3dSupport | null>(null);
   const [server, setServer] = useState(false);
   const [eta, setEta] = useState<number | null>(null);
@@ -64,9 +69,10 @@ export default function Qr3dStudio({ paid, initialCode }: { paid: boolean; initi
   const matrix = useMemo(() => matrixOf(text || "https://qrstars.ru"), [text]);
   const local = support === "ok";
   const busy = progress !== null;
+  const logo = useMemo(() => (logoSrc ? buildQr3dLogo(logoSrc, logoMode) : null), [logoSrc, logoMode]);
   const design = useMemo(
-    () => (matrix ? ({ matrix, style: s.style, badge: s.badge, background: s.background } as Qr3dDesign) : null),
-    [matrix, s.style, s.badge, s.background],
+    () => (matrix ? ({ matrix, style: s.style, badge: s.badge, background: s.background, motion, logo } as Qr3dDesign) : null),
+    [matrix, s.style, s.badge, s.background, motion, logo],
   );
   const designRef = useRef(design);
 
@@ -119,7 +125,7 @@ export default function Qr3dStudio({ paid, initialCode }: { paid: boolean; initi
     tick();
     const t = window.setInterval(tick, 2000);
     return () => window.clearInterval(t);
-  }, [s.format, s.quality]);
+  }, [s.format, s.quality, motion.speed]);
 
   const resultUrl = result?.blob ? result.url : null;
   useEffect(() => () => { if (resultUrl) URL.revokeObjectURL(resultUrl); }, [resultUrl]);
@@ -166,7 +172,7 @@ export default function Qr3dStudio({ paid, initialCode }: { paid: boolean; initi
     if (!paid) return;
     const session = sessionRef.current;
     if (viaServer || !session) {
-      void run(async (signal) => wait((await submitQr3dJob("", { text, ...s, loops: Number(s.loops) })).id, signal), "server");
+      void run(async (signal) => wait((await submitQr3dJob("", { text, ...s, loops: Number(s.loops), motion })).id, signal), "server");
       return;
     }
     void run(async (signal) => {
@@ -179,6 +185,17 @@ export default function Qr3dStudio({ paid, initialCode }: { paid: boolean; initi
   };
 
   const set = (k: keyof Settings) => (v: string) => { setS((p) => ({ ...p, [k]: v })); setResult(null); };
+  const pickBadge = (id: string) => { if (id === "custom" && !logoSrc) fileRef.current?.click(); else set("badge")(id); };
+  const pickLogo = async (file: File | undefined) => {
+    if (!file) return;
+    setLogoError(null);
+    try {
+      const src = await readQr3dLogo(file);
+      setLogoSrc(src); setLogoMode(defaultLogoMode(src)); set("badge")("custom");
+    } catch (e) {
+      setLogoError((e as Error).message);
+    }
+  };
   const unavailable = support !== null && !local && !server;
 
   return (
@@ -256,7 +273,31 @@ export default function Qr3dStudio({ paid, initialCode }: { paid: boolean; initi
             )}
           </div>
           <Choice label="Стиль" value={s.style} options={QR3D_STYLES} onChange={set("style")} disabled={busy} />
-          <Choice label="Значок в центре" value={s.badge} options={QR3D_BADGES} onChange={set("badge")} disabled={busy} />
+          <div className="space-y-3">
+            <Choice label="Значок в центре" value={s.badge} options={local ? [{ id: "custom", label: "Свой логотип" }, ...QR3D_BADGES] : QR3D_BADGES} onChange={pickBadge} disabled={busy} />
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" aria-label="Файл логотипа" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
+            {logoError && <p role="alert" className="text-sm text-amber-700">{logoError}</p>}
+            {s.badge === "custom" && logoSrc && (
+              <div className="space-y-3 rounded-xl bg-gray-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
+                  <span className="min-w-0 truncate">{logoSrc.name}</span>
+                  <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="min-h-10 font-semibold text-indigo-700">Заменить</button>
+                </div>
+                {logoSrc.transparent && (
+                  <Choice label="Как показать" value={logoMode} options={[{ id: "shape", label: "Объёмная фигура" }, { id: "tile", label: "На плашке" }]} onChange={(v) => { setLogoMode(v as Qr3dLogoMode); setResult(null); }} disabled={busy} />
+                )}
+              </div>
+            )}
+          </div>
+          <details className="rounded-2xl border border-gray-200 p-4" open>
+            <summary className="cursor-pointer text-sm font-semibold text-gray-900">Движение</summary>
+            <div className="mt-4 space-y-5">
+              {QR3D_MOTION_FIELDS.map((f) => (
+                <Choice key={f.key} label={f.label} value={motion[f.key]} options={f.options} onChange={(v) => { setMotion((m) => ({ ...m, [f.key]: v })); setResult(null); }} disabled={busy} />
+              ))}
+              {motion.camera === "spin" && <p className="text-sm text-gray-600">Во время оборота код не сканируется. Возьмите 2 или 4 цикла, чтобы зритель успел навести камеру.</p>}
+            </div>
+          </details>
           <Choice label="Формат" value={s.format} options={[...QR3D_FORMATS]} onChange={set("format")} disabled={busy} />
           <Choice label="Фон" value={s.background} options={[{ id: "studio", label: "Сцена" }, { id: "green", label: "Зелёный, для хромакея" }]} onChange={set("background")} disabled={busy} />
           {local && <Choice label="Качество" value={s.quality} options={[...QR3D_QUALITIES]} onChange={set("quality")} disabled={busy} />}

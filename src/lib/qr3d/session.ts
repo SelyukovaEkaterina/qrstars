@@ -2,6 +2,7 @@
 /** Браузерная часть 3D-кода: живое превью, прогноз времени и сборка MP4. Без React — общая для лендинга и кабинета. */
 import { Qr3dRenderer, type Qr3dDesign } from "./renderer";
 import { muxMp4, type Mp4Sample } from "./mp4";
+import { qr3dSpeed } from "./motion";
 import { qr3dSize } from "./presets";
 
 /** `gpu` — нет WebGPU, `codec` — нечем собрать MP4 (H.264). */
@@ -83,13 +84,13 @@ export class Qr3dSession {
     while (this.alive) {
       if (!this.design || this.paused || !this.visible || document.hidden) { await wait(120); continue; }
       if (v !== this.version) { v = this.version; acc.forEach((f) => { f.n = 0; }); shown = -1; if (!slow) t0 ||= performance.now(); }
-      const start = performance.now(), full = acc.every((f) => f.n > 0), play = !slow || full;
-      const now = play ? Math.floor((start - t0) / PREVIEW.stepMs) % count : 0;
+      const step = PREVIEW.stepMs * qr3dSpeed(this.design.motion?.speed), start = performance.now(), full = acc.every((f) => f.n > 0), play = !slow || full;
+      const now = play ? Math.floor((start - t0) / step) % count : 0;
       // слабая карта досчитывает цикл по порядку, быстрая чистит тот кадр, который сейчас на экране
       const todo = slow ? acc.findIndex((f, i) => f.n < (i === 0 ? 3 : 1)) : acc[now].n < PREVIEW.laps ? now : -1;
       if (todo < 0) {
         if (shown !== now) { show(now); shown = now; }
-        await wait(Math.max(4, PREVIEW.stepMs - (performance.now() - start)));
+        await wait(Math.max(4, step - (performance.now() - start)));
         continue;
       }
       try {
@@ -103,29 +104,29 @@ export class Qr3dSession {
         const ms = performance.now() - start;
         if (!slow) {
           // проб столько, сколько карта успевает за шаг анимации
-          spp = Math.max(8, Math.min(64, Math.round((spp * Math.max(0.5, Math.min(1.6, (PREVIEW.stepMs * 0.75) / ms))) / 2) * 2));
+          spp = Math.max(8, Math.min(64, Math.round((spp * Math.max(0.5, Math.min(1.6, (step * 0.75) / ms))) / 2) * 2));
           if (f.n > 0 && spp === 8 && ms > 110) slow = true;
         } else if (full) t0 ||= start;
       } catch { if (this.r.lost) return; await wait(500); }
-      await wait(slow ? 8 : Math.max(2, PREVIEW.stepMs - (performance.now() - start)));
+      await wait(slow ? 8 : Math.max(2, step - (performance.now() - start)));
     }
   }
 
   /** Сколько секунд займёт ролик на этом устройстве; `null` — ещё не измерили. */
   estimateSec(e: Qr3dExport): number | null {
     if (!this.r.speed) return null;
-    const s = qr3dSize(e.format, e.quality);
+    const s = qr3dSize(e.format, e.quality, this.design?.motion?.speed);
     return (s.width * s.height * this.spp(e) * s.frames) / this.r.speed / 1000;
   }
   private spp(e: Qr3dExport): number {
-    const s = qr3dSize(e.format, e.quality), sec = (s.width * s.height * s.spp * s.frames) / (this.r.speed || 1) / 1000;
+    const s = qr3dSize(e.format, e.quality, this.design?.motion?.speed), sec = (s.width * s.height * s.spp * s.frames) / (this.r.speed || 1) / 1000;
     return sec * 3 < BOOST_SEC ? s.spp * 3 : sec * 2 < BOOST_SEC ? s.spp * 2 : s.spp;
   }
 
   async export(e: Qr3dExport, onProgress: (p: { done: number; leftSec: number }) => void, signal: AbortSignal): Promise<{ blob: Blob; frames: ImageData[] }> {
     const design = this.design; if (!design) throw new Error("empty");
     this.paused = true;
-    const s = qr3dSize(e.format, e.quality), r = this.r.resized(s.width, s.height), G = globalThis as any;
+    const s = qr3dSize(e.format, e.quality, this.design?.motion?.speed), r = this.r.resized(s.width, s.height), G = globalThis as any;
     const spp = this.spp(e), chunks: Mp4Sample[] = [], frames: ImageData[] = []; let avcC: Uint8Array | null = null, failed: unknown = null;
     const enc = new G.VideoEncoder({
       output: (c: any, meta: any) => {

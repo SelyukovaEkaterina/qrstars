@@ -38,7 +38,7 @@ def test_worker_requires_secret(base_url):
         assert requests.put(f"{base_url}/api/qr3d-worker/jobs/x", data=MP4, headers=headers, timeout=30).status_code == 401
 
 
-@pytest.mark.parametrize("over", [{"text": ""}, {"text": "https://a.ru/" + "x" * 300}, {"style": "nope"}, {"badge": None}, {"loops": 100}, {"background": "red"}])
+@pytest.mark.parametrize("over", [{"text": ""}, {"text": "https://a.ru/" + "x" * 300}, {"style": "nope"}, {"badge": None}, {"loops": 100}, {"background": "red"}, {"badge": "custom"}, {"motion": {"camera": "nope"}}, {"style": "lava", "motion": {"speed": 5}}])
 def test_rejects_bad_params(base_url, empty_queue, over):
     r = create(base_url, **over)
     assert r.status_code == 400, r.text
@@ -47,7 +47,7 @@ def test_rejects_bad_params(base_url, empty_queue, over):
 
 def test_full_cycle(base_url, empty_queue):
     assert requests.get(f"{base_url}/api/public/qr3d/jobs", timeout=30).json()["available"] is True
-    r = create(base_url)
+    r = create(base_url, style="brick", motion={"camera": "spin", "speed": "slow"})
     assert r.status_code == 201, r.text
     assert r.headers["Access-Control-Allow-Origin"] == "https://qrstars.ru"
     first, second = r.json(), create(base_url).json()
@@ -58,6 +58,8 @@ def test_full_cycle(base_url, empty_queue):
     assert job["id"] == first["id"]
     assert job["params"]["text"] == JOB["text"]
     assert job["params"]["quality"] == "fast"
+    assert job["params"]["style"] == "brick"
+    assert job["params"]["motion"] == {"camera": "spin", "amp": "normal", "speed": "slow", "badgeMove": "style", "wave": "on"}
     worker_url, public_url = f"{base_url}/api/qr3d-worker/jobs/{job['id']}", f"{base_url}/api/public/qr3d/jobs/{job['id']}"
 
     assert requests.patch(worker_url, json={"progress": 0.5}, headers=AUTH, timeout=30).status_code == 200

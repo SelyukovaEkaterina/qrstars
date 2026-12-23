@@ -1,6 +1,8 @@
+import type { Qr3dMotion } from "./motion";
+
 /** Клиент очереди серверного рендера (`/api/public/qr3d/jobs`): когда устройство не тянет WebGPU. */
 export type Qr3dJobView = { id: string; status: "QUEUED" | "RUNNING" | "DONE" | "FAILED"; progress: number; ahead: number; url: string | null };
-export type Qr3dRemoteParams = { text: string; style: string; badge: string; format: string; background: string; loops: number };
+export type Qr3dRemoteParams = { text: string; style: string; badge: string; format: string; background: string; loops: number; motion: Qr3dMotion };
 export class Qr3dRemoteError extends Error {
   constructor(message: string, readonly upgrade: boolean) { super(message); }
 }

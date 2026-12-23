@@ -1,3 +1,5 @@
+import { qr3dSpeed } from "./motion";
+
 /** Форматы и качество ролика. Общие для лендинга, кабинета и воркера; id уходят в очередь — не переименовывать. */
 export const QR3D_FORMATS = [
   { id: "square", label: "Квадрат 1:1", hint: "Вставка в ролик, лента, сайт", w: 1, h: 1 },
@@ -16,9 +18,9 @@ export const QR3D_LOOPS = [1, 2, 4] as const;
 /** Длиннее код для видео получается слишком мелким. */
 export const QR3D_TEXT_MAX = 200;
 
-export function qr3dSize(format: string, quality: string) {
+export function qr3dSize(format: string, quality: string, speed?: string) {
   const f = QR3D_FORMATS.find((x) => x.id === format) ?? QR3D_FORMATS[0], q = QR3D_QUALITIES.find((x) => x.id === quality) ?? QR3D_QUALITIES[0];
-  return { ...q, width: q.base, height: Math.round((q.base * f.h) / f.w) };
+  return { ...q, frames: Math.round(q.frames * qr3dSpeed(speed)), width: q.base, height: Math.round((q.base * f.h) / f.w) };
 }
 
 /** Коррекция H держит значок в центре; для длинных ссылок — Q, чтобы модули не мельчали. */
