@@ -8,8 +8,16 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-smartreview}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # На VPS живут и другие проекты (uxcheck: next build + headless Chrome). 2026-11-28 они
+    # съели всю память и swap, Postgres рвал соединения. oom_score_adj — при OOM ядро убивает
+    # сначала чужое (у них 0, у Chrome-рендереров 300); mem_reservation → cgroup memory.low:
+    # страницы базы не вытесняются в swap, пока у остальных есть что отдать.
+    oom_score_adj: -900
+    mem_reservation: 512m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qrstars}"]
+      # -d обязателен: без него pg_isready стучится в базу с именем пользователя
+      # («database "qrstars" does not exist» в логе каждые 5 с).
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qrstars} -d ${POSTGRES_DB:-smartreview}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -29,6 +37,7 @@ services:
       MIN_POOL_SIZE: 5
       RESERVE_POOL_SIZE: 5
       AUTH_TYPE: md5
+    oom_score_adj: -800
     depends_on:
       db:
         condition: service_healthy
@@ -47,6 +56,8 @@ services:
       --maxmemory-policy allkeys-lru
       --save ""
       --appendonly no
+    oom_score_adj: -800
+    mem_reservation: 64m
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -79,16 +90,19 @@ services:
       start_period: 20s
 
   # Blue-green: only one slot serves traffic at a time (see deploy/deploy.sh).
+  # Образ собирается НЕ на VPS (там мало памяти, next build уводил сервер в swap), а на машине
+  # разработчика из ветки main — deploy/deploy.sh: buildx linux/amd64 → локальный registry →
+  # docker pull через ssh-туннель. Тег qrstars-app:current ставит deploy.sh; у каждой сборки
+  # есть и тег qrstars-app:<commit> — откат: docker tag qrstars-app:<commit> qrstars-app:current.
+  # pull_policy: never — compose не пытается тянуть образ из Docker Hub.
   app_blue: &app
-    build:
-      context: ..
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-https://app.qrstars.ru}
-        NEXT_PUBLIC_VK_CLIENT_ID: ${NEXT_PUBLIC_VK_CLIENT_ID:-54734947}
-        NEXT_PUBLIC_VK_REDIRECT_URI: ${NEXT_PUBLIC_VK_REDIRECT_URI:-https://app.qrstars.ru/auth/vk/callback}
+    image: ${APP_IMAGE:-qrstars-app:current}
+    pull_policy: never
     restart: unless-stopped
     container_name: deploy-app-blue
+    # См. комментарий у db: защита от OOM и swap при нехватке памяти на общем VPS.
+    oom_score_adj: -500
+    mem_reservation: 768m
     env_file: .env
     # С нового VPS основной адрес api.telegram.org (149.154.166.110) недоступен, этот — открыт.
     # Если Telegram перестанет отвечать — проверить: curl --resolve api.telegram.org:443:<ip> …/getMe

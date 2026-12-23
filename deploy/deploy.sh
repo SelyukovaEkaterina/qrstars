@@ -1,28 +1,73 @@
 #!/bin/bash
 # Zero-downtime deploy: blue-green app swap (nginx keeps serving old slot until new is healthy).
+#
+# Образ собирается ЛОКАЛЬНО из закоммиченной ветки (по умолчанию main), а не на VPS: на сервере
+# 7 ГБ на несколько проектов, next build съедал память и уводил прод в swap (2026-11-28).
+#   1. git archive $DEPLOY_REF → временная папка (незакоммиченные файлы в образ не попадают);
+#   2. docker buildx --platform linux/amd64 (Mac — arm64, VPS — x86_64) → локальный registry
+#      127.0.0.1:5001 (контейнер qrstars-registry, создаётся сам);
+#   3. VPS делает docker pull через обратный ssh-туннель — едут только изменившиеся слои;
+#   4. rsync конфигов/скриптов из той же выгрузки и blue-green переключение, как раньше.
+# Env: DEPLOY_HOST, DEPLOY_REF (default main), DEPLOY_ALLOW_UNPUSHED=1 — разрешить ref,
+# которого нет в origin/main.
 set -euo pipefail
 
 HOST="${DEPLOY_HOST:-root@138.16.170.220}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REF="${DEPLOY_REF:-main}"
+REGISTRY_PORT=5001
+REGISTRY="127.0.0.1:${REGISTRY_PORT}"
+
+cd "$ROOT"
+git fetch -q origin main
+SHA="$(git rev-parse --short=12 "${REF}^{commit}")"
+if [[ "${DEPLOY_ALLOW_UNPUSHED:-}" != "1" ]] && ! git merge-base --is-ancestor "$SHA" origin/main; then
+  echo "ERROR: $REF ($SHA) нет в origin/main — сначала push, или DEPLOY_ALLOW_UNPUSHED=1" >&2
+  exit 1
+fi
+if [[ "$REF" == "main" && "$(git rev-parse main)" != "$(git rev-parse origin/main)" ]]; then
+  echo "WARN: локальный main ($SHA) отличается от origin/main ($(git rev-parse --short=12 origin/main))" >&2
+fi
+echo "==> Deploying $REF @ $SHA: $(git log -1 --format=%s "$SHA")"
+
+SRC="$(mktemp -d -t qrstars-deploy)"
+trap 'rm -rf "$SRC"' EXIT
+git archive "$SHA" | tar -x -C "$SRC"
+
+# Локальный registry: только loopback, переживает перезапуск Docker Desktop.
+if ! docker ps --format '{{.Names}}' | grep -qx qrstars-registry; then
+  docker rm -f qrstars-registry >/dev/null 2>&1 || true
+  docker run -d --restart unless-stopped --name qrstars-registry \
+    -p "127.0.0.1:${REGISTRY_PORT}:5000" -v qrstars-registry:/var/lib/registry registry:2 >/dev/null
+fi
+
+IMAGE="${REGISTRY}/qrstars-app:${SHA}"
+echo "==> Building $IMAGE (linux/amd64)..."
+docker buildx build --platform linux/amd64 \
+  --build-arg NEXT_PUBLIC_BASE_URL=https://app.qrstars.ru \
+  --build-arg NEXT_PUBLIC_VK_CLIENT_ID=54734947 \
+  --build-arg NEXT_PUBLIC_VK_REDIRECT_URI=https://app.qrstars.ru/auth/vk/callback \
+  --label "ru.qrstars.commit=${SHA}" \
+  -t "$IMAGE" --push "$SRC"
+
+echo "==> Pulling image on VPS through ssh tunnel..."
+ssh -o ExitOnForwardFailure=yes -R "${REGISTRY_PORT}:127.0.0.1:${REGISTRY_PORT}" "$HOST" \
+  "docker pull -q '$IMAGE' && docker tag '$IMAGE' 'qrstars-app:${SHA}' && docker rmi '$IMAGE' >/dev/null"
 
 rsync -az --delete \
   --exclude node_modules \
   --exclude .next \
-  --exclude .git \
-  --exclude .npmcache \
-  --exclude .xdg-state \
-  --exclude 'shorts-*' \
-  --exclude /videos \
-  --exclude 'test_*' \
-  --exclude /landing \
-  --exclude /mobile \
   --exclude .env \
   --exclude '/data/*.mmdb' \
-  --exclude e2e/__pycache__ \
   --exclude deploy/.active_app \
-  "$ROOT/" "$HOST:/opt/qrstars/"
+  --exclude deploy/nginx/qrstars-upstream.conf \
+  --exclude /landing \
+  --exclude /mobile \
+  --exclude /videos \
+  --exclude 'shorts-*' \
+  "$SRC/" "$HOST:/opt/qrstars/"
 
-ssh "$HOST" bash -s <<'REMOTE'
+ssh "$HOST" APP_SHA="$SHA" bash -s <<'REMOTE'
 set -euo pipefail
 cd /opt/qrstars/deploy
 ln -sf ../.env .env
@@ -53,12 +98,15 @@ fi
 
 echo "==> Active: $ACTIVE → deploying $TARGET (port $TARGET_PORT)"
 
-docker compose -f docker-compose.prod.yml build "app_${TARGET}"
+# Образ уже на сервере (см. начало скрипта). current — то, что запускает compose; старый слот
+# продолжает работать на своём образе, пока его не остановят.
+docker image inspect "qrstars-app:${APP_SHA}" >/dev/null
+docker tag "qrstars-app:${APP_SHA}" qrstars-app:current
 
 echo "==> Starting app_${TARGET} (old app_${OLD} still serving traffic)..."
 mkdir -p /var/lib/qrstars/minio && chown 1001:1001 /var/lib/qrstars/minio
 docker compose -f docker-compose.prod.yml up -d db valkey pgbouncer minio
-docker compose -f docker-compose.prod.yml up -d --no-deps "app_${TARGET}"
+docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate "app_${TARGET}"
 
 echo "==> Waiting for health on 127.0.0.1:${TARGET_PORT}..."
 ready=0
@@ -115,7 +163,13 @@ else
   echo "WARN: feedback launch failed — retry: bash /opt/qrstars/deploy/feedback-launch.sh" >&2
 fi
 
-echo "Deploy complete. Active slot: $TARGET (port $TARGET_PORT)"
+# Храним 3 последние сборки для отката (docker tag qrstars-app:<commit> qrstars-app:current),
+# старые образы (в т.ч. deploy-app_* времён сборки на сервере) удаляем.
+docker image ls qrstars-app --format '{{.CreatedAt}}\t{{.Tag}}' | grep -v -P '\tcurrent$' | sort -r \
+  | tail -n +4 | cut -f2 | xargs -r -I{} docker rmi "qrstars-app:{}" >/dev/null 2>&1 || true
+docker rmi deploy-app_blue:latest deploy-app_green:latest >/dev/null 2>&1 || true
+
+echo "Deploy complete. Active slot: $TARGET (port $TARGET_PORT), image qrstars-app:${APP_SHA}"
 REMOTE
 
 echo "Deploy complete."
