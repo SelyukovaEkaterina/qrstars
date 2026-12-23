@@ -19,6 +19,7 @@ const ACCOUNT_TITLES: Array<[string, string]> = [
   ["/dashboard/projects", "Проекты"],
   ["/dashboard/subscription", "Тариф и оплата"],
   ["/dashboard/settings/templates", "Шаблоны оформления"],
+  ["/dashboard/3d-qr", "3D QR для видео"],
   ["/dashboard/settings", "Аккаунт и уведомления"],
   ["/dashboard/partner", "Приведи друга"],
   ["/dashboard/support", "Поддержка"],

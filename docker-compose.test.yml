@@ -79,6 +79,7 @@ services:
       CRON_SECRET: "test-cron-secret-for-e2e"
       INSIGHTS_DATA_SECRET: "test-insights-secret-for-e2e"
       INBOUND_EMAIL_SECRET: "test-inbound-email-secret-for-e2e"
+      QR3D_WORKER_SECRET: "test-qr3d-secret-for-e2e"
       ROBOKASSA_MERCHANT_LOGIN: "QrStars"
       ROBOKASSA_PASSWORD_1: "test-password-1"
       ROBOKASSA_PASSWORD_2: "test-password-2"
@@ -112,6 +113,7 @@ services:
       CRON_SECRET: "test-cron-secret-for-e2e"
       INSIGHTS_DATA_SECRET: "test-insights-secret-for-e2e"
       INBOUND_EMAIL_SECRET: "test-inbound-email-secret-for-e2e"
+      QR3D_WORKER_SECRET: "test-qr3d-secret-for-e2e"
       ROBOKASSA_PASSWORD_2: "test-password-2"
     depends_on:
       app:

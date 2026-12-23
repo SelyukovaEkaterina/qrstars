@@ -497,6 +497,11 @@ const QR_TABS = [
                                     </div>
                                 </details>
 
+                                <a href="/3d-qr-kod.html" id="qr3d-link" data-goal="qr3d_link" data-goal-params='{"source":"generator"}' class="flex items-center gap-3 rounded-2xl bg-slate-950 p-3 text-white transition hover:bg-slate-800">
+                                    <img src="/video/3d-qr/neon.webp" alt="" width="64" height="64" loading="lazy" class="h-16 w-16 rounded-xl object-cover" />
+                                    <span class="min-w-0"><b class="block">3D QR-код для видео</b><span class="block text-sm text-slate-300">Ролик MP4 с этой ссылкой, один в день бесплатно</span></span>
+                                </a>
+
                                 <details class="qr-acc" data-acc="print3d">
                                     <summary><i class="fa-solid fa-cube text-primary"></i>3D-печать<span class="qr-acc-value">STL</span><i class="fa-solid fa-chevron-down qr-acc-chevron"></i></summary>
                                     <div class="qr-acc-body">
@@ -2785,6 +2790,12 @@ const QR_TABS = [
         $('qr-readability-warning').classList.add('hidden');
         renderScanAlerts('ok');
     }
+
+    // 3D-ролик: та же ссылка, через #hash.
+    $('qr3d-link')?.addEventListener('click', e => {
+        const res = buildPayload(state.type, fieldValue);
+        if (res.kind === 'ok') (e.currentTarget as HTMLAnchorElement).href = `/3d-qr-kod.html#u=${encodeURIComponent(res.payload)}`;
+    });
 
     // «3D-печать»: открываем страницу модели с текущим содержимым (в #hash — не уходит на сервер).
     $('print3d-link')?.addEventListener('click', e => {

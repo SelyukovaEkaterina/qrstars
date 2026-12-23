@@ -26,6 +26,7 @@ import {
   Contact,
   ClipboardList,
   LayoutTemplate,
+  Clapperboard,
   type LucideIcon,
 } from "lucide-react";
 import { signOutTo } from "@/lib/sign-out-client";
@@ -336,6 +337,12 @@ export default function Sidebar({
       label: "Шаблоны оформления",
       icon: Palette,
       tourId: "tour-nav-templates",
+    },
+    {
+      href: "/dashboard/3d-qr",
+      label: "3D QR для видео",
+      icon: Clapperboard,
+      tourId: "tour-nav-3d-qr",
     },
     {
       href: "/dashboard/partner",

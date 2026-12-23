@@ -1,0 +1,8 @@
+{
+  "name": "qr3d-worker",
+  "private": true,
+  "type": "module",
+  "description": "Воркер 3D-роликов: берёт задания из очереди app.qrstars.ru, рендерит на своей видеокарте (WebGPU в Node)",
+  "scripts": { "start": "tsx worker.mts", "render": "tsx render.mts" },
+  "dependencies": { "qrcode": "^1.5.4", "tsx": "^4.20.0", "webgpu": "0.6.2" }
+}

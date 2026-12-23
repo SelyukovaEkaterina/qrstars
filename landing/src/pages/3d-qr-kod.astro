@@ -1,0 +1,316 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { PLAN_PRICING } from '../../../src/lib/plans';
+import { QR3D_BADGES } from '../../../src/lib/qr3d/badges';
+import { QR3D_STYLES } from '../../../src/lib/qr3d/styles';
+import { QR3D_FORMATS, QR3D_LOOPS, QR3D_QUALITIES } from '../../../src/lib/qr3d/presets';
+import { registerUrl, withPlan } from '../lib/utm';
+
+const reg = (content: string) => withPlan(registerUrl(content, Astro.url.searchParams, { campaign: 'qr3d', intent: 'redirect' }), 'pro');
+const PRICE = `${PLAN_PRICING.PRO.yearlyRub.toLocaleString('ru-RU')} ₽`;
+const seg = 'q3-seg';
+
+const faq = [
+  { q: 'Это бесплатно?', a: `Один 3D-ролик в день — бесплатно, без регистрации и без водяного знака. Нужно больше — в личном кабинете на тарифе PRO роликов без ограничений, ${PRICE} в год.` },
+  { q: 'Как вставить 3D QR-код в видео на YouTube, RUTUBE или VK?', a: 'Скачайте MP4 и добавьте его в монтаже поверх ролика: CapCut, Premiere, DaVinci Resolve, Movavi. Чтобы остался только код без фона, выберите «Зелёный фон» и включите в редакторе хромакей. Показывайте код не меньше 5–7 секунд и не мельче четверти высоты кадра.' },
+  { q: 'Сколько ждать?', a: 'Ролик считает видеокарта вашего устройства: на мощном компьютере это секунды, на обычном ноутбуке — несколько минут. Прогноз времени показываем до начала. Вкладку лучше не сворачивать.' },
+  { q: 'Что нужно, чтобы заработало?', a: 'Свежий Chrome, Edge или Safari на компьютере либо современный телефон. Если браузер не умеет считать 3D, а наш сервер свободен, предложим собрать ролик на нём.' },
+  { q: 'Код точно читается, пока двигается?', a: 'Да, модули всегда тёмные на светлой плите, а наклон небольшой. Перед публикацией всё равно наведите телефон на готовый ролик: сжатие видеоплощадки и мелкий размер могут помешать.' },
+  { q: 'Можно поменять ссылку, когда видео уже вышло?', a: 'В этом коде ссылка зашита навсегда. Если вставить в него короткий адрес динамического QR из кабинета QrStars, адрес назначения можно менять в любой момент и видеть число сканирований.' },
+];
+const schema = { '@context': 'https://schema.org', '@graph': [
+  { '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+  { '@type': 'WebApplication', name: 'Конструктор 3D QR-кодов', url: 'https://qrstars.ru/3d-qr-kod.html', applicationCategory: 'MultimediaApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0', priceCurrency: 'RUB' } },
+] };
+---
+
+<Layout title="3D QR-код для видео — анимация онлайн, бесплатно в MP4" description="Конструктор 3D QR-кодов: объёмная анимация со значком YouTube, VK, RUTUBE или Telegram. Скачайте MP4 для ролика, Shorts и сторис без регистрации.">
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(schema)} />
+
+  <section class="bg-gradient-to-b from-indigo-50 to-white pt-20 pb-14 text-slate-900 lg:pt-24">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <h1 class="max-w-3xl text-3xl font-extrabold leading-tight md:text-5xl">3D QR-код для видео</h1>
+      <p class="mt-3 max-w-2xl text-base text-slate-600 lg:text-lg">Объёмный код со значком YouTube, VK, RUTUBE или Telegram. Вставьте ссылку, выберите стиль и скачайте MP4 для ролика, Shorts или сторис.</p>
+
+      <div class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-10" id="q3-app">
+        <div class="order-first min-w-0 lg:order-last">
+          <div class="lg:sticky lg:top-24">
+            <div class="relative aspect-square overflow-hidden rounded-3xl bg-slate-100 shadow-xl shadow-indigo-900/10">
+              <video id="q3-sample" class="absolute inset-0 h-full w-full object-cover" src="/video/3d-qr/studio.mp4" poster="/video/3d-qr/studio.webp" autoplay loop muted playsinline></video>
+              <canvas id="q3-canvas" class="absolute inset-0 hidden h-full w-full" aria-label="Превью 3D QR-кода"></canvas>
+              <video id="q3-result" class="absolute inset-0 hidden h-full w-full bg-slate-100 object-contain" controls loop muted playsinline></video>
+            </div>
+            <p id="q3-note" class="mt-2 min-h-5 text-sm text-slate-600" aria-live="polite">Пример ведёт на qrstars.ru</p>
+
+            <button type="button" id="q3-go" class="mt-3 w-full rounded-xl bg-primary px-5 py-4 text-base font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50">Создать ролик бесплатно</button>
+            <div id="q3-progress" class="mt-3 hidden">
+              <div class="h-2 overflow-hidden rounded-full bg-slate-200"><div id="q3-bar" class="h-full w-0 bg-primary transition-[width]"></div></div>
+              <div class="mt-2 flex items-center justify-between gap-3 text-sm text-slate-600"><span id="q3-status" aria-live="polite"></span><button type="button" id="q3-cancel" class="min-h-10 px-2 font-semibold text-primary underline">Отменить</button></div>
+            </div>
+            <p id="q3-error" class="mt-3 hidden rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-950" role="alert"></p>
+            <button type="button" id="q3-server" class="mt-3 hidden min-h-11 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-800 hover:border-primary">Собрать на сервере в 720p</button>
+            <div id="q3-done" class="mt-3 hidden">
+              <button type="button" id="q3-download" class="w-full rounded-xl bg-emerald-700 px-5 py-4 text-base font-bold text-white transition hover:bg-emerald-800">Скачать MP4</button>
+              <button type="button" id="q3-again" class="mt-2 min-h-11 w-full text-sm font-semibold text-slate-600 hover:text-slate-900">Вернуться к настройкам</button>
+              <div class="mt-3 rounded-2xl bg-indigo-50 p-4 text-sm text-slate-700">
+                <b class="block text-slate-900">Ссылку в этом ролике поменять нельзя</b>
+                С динамическим QR из кабинета адрес меняется и после публикации видео, а вы видите число сканирований.
+                <a href={reg('3d-qr-after')} data-goal="qr3d_pro_cta" data-goal-params='{"source":"after"}' class="mt-2 inline-block font-semibold text-primary hover:underline">Ролики без ограничений: PRO, {PRICE} в год →</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="min-w-0 space-y-6">
+          <label class="block">
+            <span class="q3-label">Ссылка в QR-коде</span>
+            <input id="q3-link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600" placeholder="youtube.com/@kanal или t.me/kanal" class="ym-disable-keys ym-hide-content h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+            <span id="q3-link-hint" class="mt-1.5 block text-sm text-slate-600">Чем короче ссылка, тем крупнее и заметнее код.</span>
+          </label>
+
+          <div>
+            <span class="q3-label">Стиль</span>
+            <div class="grid grid-cols-3 gap-2 sm:grid-cols-5" role="group" aria-label="Стиль">
+              {QR3D_STYLES.map((s) => (
+                <button type="button" class="q3-style" data-pick="style" data-value={s.id} title={s.hint}>
+                  <img src={`/video/3d-qr/${s.id}.webp`} alt="" width="160" height="160" loading="lazy" class="aspect-square w-full rounded-lg object-cover" />
+                  <span>{s.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span class="q3-label">Значок в центре</span>
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Значок">{QR3D_BADGES.map((b) => <button type="button" class={seg} data-pick="badge" data-value={b.id}>{b.label}</button>)}</div>
+          </div>
+          <div class="grid gap-6 sm:grid-cols-2">
+            <div><span class="q3-label">Формат</span><div class="flex flex-wrap gap-2">{QR3D_FORMATS.map((f) => <button type="button" class={seg} data-pick="format" data-value={f.id} title={f.hint}>{f.label}</button>)}</div></div>
+            <div><span class="q3-label">Фон</span><div class="flex flex-wrap gap-2"><button type="button" class={seg} data-pick="background" data-value="studio">Сцена</button><button type="button" class={seg} data-pick="background" data-value="green">Зелёный, для хромакея</button></div></div>
+            <div id="q3-quality"><span class="q3-label">Качество</span><div class="flex flex-wrap gap-2">{QR3D_QUALITIES.map((q) => <button type="button" class={seg} data-pick="quality" data-value={q.id}>{q.label}</button>)}</div></div>
+            <div><span class="q3-label">Длина</span><div class="flex flex-wrap gap-2">{QR3D_LOOPS.map((l) => <button type="button" class={seg} data-pick="loops" data-value={l}>{l === 1 ? '1 цикл' : `${l} цикла`}</button>)}</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white py-14">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <h2 class="text-2xl font-extrabold text-slate-900 sm:text-3xl">Пять стилей под разные каналы</h2>
+      <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {[['studio', 'Студия', 'Фон подстраивается под площадку: красный для YouTube, синий для VK, голубой для Telegram.'], ['neon', 'Неон', 'Стримы, игры, музыка. Лучше всего на тёмном видео.'], ['gold', 'Золото', 'Премиальные услуги, украшения, мероприятия.'], ['glass', 'Стекло', 'Технологии, обучение, приложения.'], ['candy', 'Конфета', 'Бьюти, детское, блоги о жизни.']].map(([id, name, text]) => (
+          <button type="button" class="group text-left" data-show={id}>
+            <video class="w-full rounded-2xl" src={`/video/3d-qr/${id}.mp4`} poster={`/video/3d-qr/${id}.webp`} width="640" height="640" loop muted playsinline preload="none" data-lazy-video></video>
+            <span class="mt-3 block text-lg font-bold text-slate-900 group-hover:text-primary">{name}</span>
+            <span class="block text-slate-600">{text}</span>
+          </button>
+        ))}
+      </div>
+
+      <div class="mt-14 grid gap-10 lg:grid-cols-2">
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900">Как вставить код в ролик</h2>
+          <ol class="mt-4 list-decimal space-y-3 pl-5 text-slate-700">
+            <li>Выберите «Квадрат» для угла кадра или «Вертикаль» для Shorts, клипов и сторис.</li>
+            <li>Нужен код без фона? Поставьте «Зелёный» и включите хромакей в CapCut, Premiere или DaVinci Resolve.</li>
+            <li>Держите код на экране не меньше 5–7 секунд, не мельче четверти высоты кадра.</li>
+            <li>Скажите в кадре, зачем сканировать: «ссылка на канал», «скидка», «чек-лист».</li>
+            <li>Перед публикацией наведите телефон на готовое видео.</li>
+          </ol>
+        </div>
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900">Ещё инструменты</h2>
+          <div class="mt-4 grid gap-3">
+            <a href="/free-qr-generator.html" class="font-semibold text-primary hover:underline">Бесплатный генератор QR-кодов: PNG и SVG →</a>
+            <a href="/qr-kod-dlya-video.html" class="font-semibold text-primary hover:underline">QR-код на видео: YouTube, RUTUBE, VK Видео →</a>
+            <a href="/qr-kod-na-telegram.html" class="font-semibold text-primary hover:underline">QR-код на Telegram-канал →</a>
+            <a href="/qr-kod-dlya-3d-pechati.html" class="font-semibold text-primary hover:underline">QR-код для 3D-принтера: модель STL →</a>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="mt-14 text-2xl font-extrabold text-slate-900">Частые вопросы</h2>
+      <div class="mt-4 max-w-3xl divide-y divide-slate-200">
+        {faq.map((f) => <details class="py-4"><summary class="cursor-pointer font-semibold text-slate-900">{f.q}</summary><p class="mt-2 text-slate-600">{f.a}</p></details>)}
+      </div>
+    </div>
+  </section>
+
+  <dialog id="q3-limit" class="w-[min(92vw,30rem)] rounded-3xl p-6 text-slate-900 backdrop:bg-slate-950/70" aria-labelledby="q3-limit-title">
+    <h2 id="q3-limit-title" class="text-xl font-extrabold">Бесплатный ролик на сегодня готов</h2>
+    <p class="mt-2 text-slate-600">Следующий бесплатный — завтра. Нужно больше прямо сейчас? В личном кабинете на тарифе PRO 3D-роликов без ограничений.</p>
+    <p class="mt-4 text-2xl font-extrabold">{PRICE} <span class="text-base font-semibold text-slate-500">в год</span></p>
+    <ul class="mt-3 list-disc space-y-1 pl-5 text-slate-700">
+      <li>3D-ролики и анимированные GIF сколько угодно</li>
+      <li>Переход по динамическому QR без экрана QrStars</li>
+      <li>Статистика: города, устройства, часы</li>
+    </ul>
+    <a href={reg('3d-qr-limit')} data-goal="qr3d_pro_cta" data-goal-params='{"source":"limit"}' class="mt-5 block rounded-xl bg-primary px-5 py-3.5 text-center font-bold text-white hover:bg-indigo-700">Подключить PRO</a>
+    <a href="https://app.qrstars.ru/dashboard/3d-qr" class="mt-2 block py-2 text-center text-sm font-semibold text-primary">У меня уже есть кабинет</a>
+    <form method="dialog"><button class="min-h-11 w-full text-sm font-semibold text-slate-500">Вернусь завтра</button></form>
+  </dialog>
+</Layout>
+
+<style>
+  .q3-label { display: block; margin-bottom: 0.5rem; font-size: 0.875rem; font-weight: 700; color: #1e293b; }
+  .q3-seg { min-height: 2.75rem; padding: 0 0.9rem; border-radius: 0.75rem; border: 1px solid #cbd5e1; background: #fff; font-size: 0.9rem; font-weight: 600; color: #334155; }
+  .q3-seg:hover { border-color: #4f46e5; }
+  .q3-seg[aria-pressed='true'] { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+  .q3-style { padding: 0.35rem; border-radius: 0.9rem; border: 2px solid transparent; font-size: 0.8rem; font-weight: 600; color: #334155; }
+  .q3-style span { display: block; padding-top: 0.35rem; }
+  .q3-style:hover { background: #eef2ff; }
+  .q3-style[aria-pressed='true'] { border-color: #4f46e5; background: #fff; }
+</style>
+
+<script>
+  import QRCode from 'qrcode';
+  import {
+    QR3D_BADGES, QR3D_FORMATS, QR3D_MAX_MODULES, QR3D_QUALITIES, QR3D_STYLES, Qr3dRemoteError, Qr3dSession, formatQr3dTime, markQr3dUsed,
+    normalizeQr3dText, qr3dEcc, qr3dFreeLeft, qr3dJobText, qr3dReadable, qr3dServerAvailable, qr3dSupport, savedQr3dJob, submitQr3dJob, waitQr3dJob,
+    type Qr3dDesign, type Qr3dSupport,
+  } from '../../../src/lib/qr3d';
+  import { deliverFile } from '../lib/qr-generator/deliver';
+  import { METRIKA_GOALS } from '../lib/metrika-goals';
+
+  const API = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:3000' : 'https://app.qrstars.ru';
+  const SAMPLE = 'https://qrstars.ru';
+  const goal = (name: string, params?: Record<string, unknown>) => (window as any).ymGoal?.(name, params);
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
+
+  const q = new URLSearchParams(location.search);
+  const valid = (v: string | null, list: readonly { id: string }[], d: string) => (list.some((x) => x.id === v) ? v! : d);
+  const state = {
+    style: valid(q.get('style'), QR3D_STYLES, 'studio'), badge: valid(q.get('badge'), QR3D_BADGES, 'play'),
+    format: valid(q.get('format'), QR3D_FORMATS, 'square'), quality: QR3D_QUALITIES[0].id as string, background: 'studio', loops: '1',
+  };
+  const link = $<HTMLInputElement>('q3-link');
+  // Содержимое из генератора — в #u=: hash не уходит на сервер.
+  link.value = new URLSearchParams(location.hash.slice(1)).get('u') ?? '';
+
+  let session: Qr3dSession | null = null;
+  let support: Qr3dSupport | null = null;
+  let server = false;
+  let job: AbortController | null = null;
+  let file: Blob | string | null = null;
+
+  const matrix = (text: string) => {
+    const m = QRCode.create(text, { errorCorrectionLevel: qr3dEcc(text) }).modules;
+    if (m.size > QR3D_MAX_MODULES) throw new Error('too-long');
+    return m as unknown as Qr3dDesign['matrix'];
+  };
+  const error = (text: string | null) => { $('q3-error').textContent = text ?? ''; show('q3-error', !!text); };
+  const exportOpts = () => ({ format: state.format, quality: state.quality, loops: Number(state.loops) });
+
+  function refresh() {
+    document.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(state[b.dataset.pick as keyof typeof state] === b.dataset.value)));
+    const text = normalizeQr3dText(link.value);
+    const hint = $('q3-link-hint');
+    let m: Qr3dDesign['matrix'] | null = null;
+    try { m = matrix(text || SAMPLE); } catch { /* длинная ссылка */ }
+    hint.textContent = !m ? 'Ссылка слишком длинная: код будет мелким, камера его не прочитает. Сократите её.' : m.size > 41 ? 'Ссылка длинная, модули получатся мелкими. Лучше взять короткую.' : 'Чем короче ссылка, тем крупнее и заметнее код.';
+    hint.classList.toggle('text-amber-700', !m || m.size > 41);
+    if (m) session?.setDesign({ matrix: m, style: state.style, badge: state.badge, background: state.background } as Qr3dDesign);
+    const sample = $<HTMLVideoElement>('q3-sample'), src = `/video/3d-qr/${state.style}.mp4`;
+    if (!session && !sample.src.endsWith(src)) { sample.poster = src.replace('.mp4', '.webp'); sample.src = src; }
+    note();
+  }
+  function note() {
+    if (job || file) return;
+    const sec = session?.estimateSec(exportOpts());
+    const left = qr3dFreeLeft();
+    $('q3-go').textContent = left > 0 ? 'Создать ролик бесплатно' : 'Создать ещё один ролик';
+    $('q3-note').textContent = support === 'ok'
+      ? [link.value.trim() ? '' : 'Пример ведёт на qrstars.ru.', sec ? `Ролик соберётся за ${formatQr3dTime(sec)}.` : ''].filter(Boolean).join(' ')
+      : support ? (server ? 'Ваш браузер не считает 3D, соберём ролик на сервере в 720p, обычно за 5–15 минут. Страницу можно закрыть и вернуться позже. На картинке пример стиля.' : 'Этот браузер не умеет считать 3D. Откройте страницу в свежем Chrome, Edge или Safari на компьютере.') : 'Готовим превью…';
+    $<HTMLButtonElement>('q3-go').disabled = support === null || (support !== 'ok' && !server);
+  }
+
+  async function init() {
+    refresh();
+    support = await qr3dSupport();
+    if (support !== 'gpu') {
+      try {
+        session = await Qr3dSession.start($<HTMLCanvasElement>('q3-canvas'));
+        show('q3-canvas', true); show('q3-sample', false); $<HTMLVideoElement>('q3-sample').pause();
+      } catch { support = 'gpu'; }
+    }
+    if (support !== 'ok') { server = await qr3dServerAvailable(API); show('q3-quality', false); }
+    goal(METRIKA_GOALS.qr3dVisit, { support, server });
+    refresh();
+    setInterval(note, 2000);
+    const saved = savedQr3dJob();
+    if (saved) void run((signal) => remote(saved, signal));
+  }
+
+  const progress = (done: number, text: string) => { $('q3-bar').style.width = `${Math.round(done * 100)}%`; $('q3-status').textContent = text; };
+  const remote = (id: string, signal: AbortSignal) => waitQr3dJob(API, id, (j) => progress(j.progress, qr3dJobText(j)), signal);
+
+  async function run(work: (signal: AbortSignal) => Promise<Blob | string>) {
+    job = new AbortController(); error(null); show('q3-server', false); progress(0, 'Начинаем…');
+    show('q3-go', false); show('q3-progress', true);
+    try {
+      file = await work(job.signal);
+      markQr3dUsed();
+      const v = $<HTMLVideoElement>('q3-result');
+      v.src = typeof file === 'string' ? file : URL.createObjectURL(file);
+      show('q3-result', true); show('q3-done', true); void v.play().catch(() => {});
+      goal(METRIKA_GOALS.qr3dRender, { style: state.style, badge: state.badge, format: state.format, quality: state.quality, background: state.background, via: typeof file === 'string' ? 'server' : 'client' });
+    } catch (e) {
+      show('q3-go', true);
+      if (!job.signal.aborted) {
+        goal(METRIKA_GOALS.qr3dFail, { reason: String((e as Error)?.message ?? e).slice(0, 60) });
+        if (e instanceof Qr3dRemoteError && e.upgrade) return limit();
+        server = server || (await qr3dServerAvailable(API));
+        error(e instanceof Qr3dRemoteError ? e.message : `Видеокарта не справилась. Выберите 720p, закройте тяжёлые вкладки и попробуйте ещё раз.${server ? ' Или соберите ролик на нашем сервере.' : ''}`);
+        show('q3-server', server && !(e instanceof Qr3dRemoteError));
+      }
+    } finally { job = null; show('q3-progress', false); note(); }
+  }
+  function limit() { goal(METRIKA_GOALS.qr3dLimit); $<HTMLDialogElement>('q3-limit').showModal(); }
+
+  function start(viaServer = false) {
+    const text = normalizeQr3dText(link.value);
+    if (!text) { error('Вставьте ссылку: ролик соберётся с ней.'); link.focus(); return; }
+    let m; try { m = matrix(text); } catch { error('Ссылка слишком длинная для ролика. Сократите её.'); link.focus(); return; }
+    if (qr3dFreeLeft() < 1) { limit(); return; }
+    const local = session && support === 'ok' && !viaServer;
+    void run(async (signal) => {
+      if (!local) return remote((await submitQr3dJob(API, { text, ...state, loops: Number(state.loops) })).id, signal);
+      session!.setDesign({ matrix: m, style: state.style, badge: state.badge, background: state.background } as Qr3dDesign);
+      const r = await session!.export(exportOpts(), (p) => progress(p.done, `${Math.round(p.done * 100)}%, осталось ${formatQr3dTime(p.leftSec)}. Не сворачивайте вкладку`), signal);
+      const { default: jsQR } = await import('jsqr');
+      if (!qr3dReadable(r.frames, text, jsQR as never)) error('Ролик готов, но автопроверка не прочитала код. Наведите телефон на экран перед публикацией.');
+      return r.blob;
+    });
+  }
+  $('q3-go').addEventListener('click', () => start());
+  $('q3-server').addEventListener('click', () => start(true));
+  $('q3-cancel').addEventListener('click', () => job?.abort());
+  $('q3-again').addEventListener('click', () => {
+    file = null; show('q3-result', false); show('q3-done', false); show('q3-go', true); $<HTMLVideoElement>('q3-result').pause(); error(null); refresh();
+  });
+  $('q3-download').addEventListener('click', async () => {
+    goal(METRIKA_GOALS.qr3dDownload, { style: state.style, badge: state.badge });
+    if (typeof file === 'string') location.href = file;
+    else if (file) await deliverFile(file, `qr-3d-${state.style}.mp4`);
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((b) => b.addEventListener('click', () => {
+    if (job) return;
+    (state as Record<string, string>)[b.dataset.pick!] = b.dataset.value!;
+    if (file) $('q3-again').click(); else refresh();
+  }));
+  link.addEventListener('input', () => { if (!job) { if (file) $('q3-again').click(); error(null); refresh(); } });
+  document.querySelectorAll<HTMLButtonElement>('[data-show]').forEach((b) => b.addEventListener('click', () => {
+    if (!job) { state.style = b.dataset.show!; if (file) $('q3-again').click(); refresh(); }
+    $('q3-app').scrollIntoView({ behavior: 'smooth' });
+  }));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (calm) $<HTMLVideoElement>('q3-sample').pause();
+  else {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { const v = e.target as HTMLVideoElement; if (e.isIntersecting) void v.play().catch(() => {}); else v.pause(); }));
+    document.querySelectorAll('[data-lazy-video]').forEach((v) => io.observe(v));
+  }
+  void init();
+</script>

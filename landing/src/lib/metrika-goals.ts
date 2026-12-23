@@ -53,6 +53,18 @@ export const METRIKA_GOALS = {
   qrStlFreeDownload: 'qr_stl_free_download',
   /** Генератор: «Посмотреть 3D-модель моего кода». */
   qrStlGeneratorLink: 'qr_stl_generator_link',
+  /** 3D-конструктор: визит (`support`: ok | gpu | codec, `server` — работает ли серверный рендер). */
+  qr3dVisit: 'qr3d_visit',
+  /** 3D-конструктор: ролик собран (`via`: client | server, `style`, `badge`, `format`, `quality`, `background`). */
+  qr3dRender: 'qr3d_render',
+  qr3dDownload: 'qr3d_download',
+  qr3dFail: 'qr3d_fail',
+  /** 3D-конструктор: упёрлись в один бесплатный ролик в день. */
+  qr3dLimit: 'qr3d_limit',
+  /** 3D-конструктор → регистрация с plan=pro (`source`: limit | after). */
+  qr3dProCta: 'qr3d_pro_cta',
+  /** Переход в 3D-конструктор (`source`: generator | promo | footer). */
+  qr3dLink: 'qr3d_link',
   tableOrderAttempt: 'table_order_attempt',
   /** Конструктор визиток: визит страницы. */
   cardMakerVisit: 'card_maker_visit',

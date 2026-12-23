@@ -115,6 +115,7 @@ import {
   Check,
   Trash2,
   Printer,
+  Clapperboard,
 } from "lucide-react";
 import Link from "next/link";
 import { qrPreviewDataUrl } from "@/lib/qr-preview";
@@ -1138,6 +1139,18 @@ export default function QRCodeSettingsPage() {
                           </span>
                         </span>
                       </button>
+                      <Link
+                        href={`/dashboard/3d-qr?code=${encodeURIComponent(qrData.code)}`}
+                        className="mb-2 flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/40"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
+                          <Clapperboard className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-gray-900">3D-ролик для видео</span>
+                          <span className="block text-xs text-gray-500">MP4 для YouTube, VK, RUTUBE и сторис · PRO</span>
+                        </span>
+                      </Link>
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
