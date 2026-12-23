@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isSetupProOfferMuted, setupProOfferForIntent } from "./setup-pro-offer";
+import { isSetupProOfferMuted, isSetupProOfferSeen, setupProOfferForIntent } from "./setup-pro-offer";
 
 describe("setupProOfferForIntent", () => {
   it("у каждого бесплатного сценария своё предложение", () => {
@@ -27,5 +27,18 @@ describe("isSetupProOfferMuted", () => {
     assert.equal(isSetupProOfferMuted(String(now - 31 * day), now), false);
     assert.equal(isSetupProOfferMuted(null, now), false);
     assert.equal(isSetupProOfferMuted("мусор", now), false);
+  });
+});
+
+describe("isSetupProOfferSeen", () => {
+  it("обычный шрифт: нужно 30% карточки", () => {
+    assert.equal(isSetupProOfferSeen(0, 954, 640), false);
+    assert.equal(isSetupProOfferSeen(200, 954, 640), false);
+    assert.equal(isSetupProOfferSeen(290, 954, 640), true);
+  });
+
+  it("крупный шрифт: 30% карточки не помещаются, хватает 40% экрана", () => {
+    assert.equal(isSetupProOfferSeen(100, 2891, 640), false);
+    assert.equal(isSetupProOfferSeen(260, 2891, 640), true);
   });
 });

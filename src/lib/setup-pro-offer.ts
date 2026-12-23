@@ -125,3 +125,12 @@ export function isSetupProOfferMuted(storedAt: string | null, now = Date.now()):
   if (!storedAt || !Number.isFinite(at)) return false;
   return now - at < SETUP_PRO_DECLINE_DAYS * 24 * 60 * 60 * 1000;
 }
+
+/**
+ * Карточку увидели: на экране 30% её высоты или она заняла 40% экрана. Второе — для крупного
+ * системного шрифта: карточка вырастает до 2–3 тысяч px, и 30% на телефон не помещаются.
+ */
+export function isSetupProOfferSeen(visiblePx: number, cardPx: number, screenPx: number): boolean {
+  if (visiblePx <= 0 || cardPx <= 0) return false;
+  return visiblePx >= cardPx * 0.3 || (screenPx > 0 && visiblePx >= screenPx * 0.4);
+}

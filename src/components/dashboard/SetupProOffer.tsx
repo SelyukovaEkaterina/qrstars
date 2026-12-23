@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, CheckCircle2, Crown, Star } from "lucide-react";
 import { PLAN_PRICING, formatRub } from "@/lib/plans";
@@ -8,6 +8,7 @@ import { trackEvent } from "@/lib/track-event";
 import { cn } from "@/lib/utils";
 import {
   isSetupProOfferMuted,
+  isSetupProOfferSeen,
   SETUP_PRO_DECLINED_KEY,
   type SetupProOffer as SetupProOfferContent,
   type SetupProOfferVariant,
@@ -43,21 +44,31 @@ export default function SetupProOffer({
   const rootRef = useRef<HTMLElement>(null);
   const { variant } = offer;
 
+  const viewedRef = useRef(false);
+  const markViewed = useCallback(() => {
+    if (viewedRef.current) return;
+    viewedRef.current = true;
+    trackEvent("dash.paywall_viewed", { feature: `setup-${variant}` });
+  }, [variant]);
+
   // Показ считаем, когда карточка действительно попала на экран, а не просто отрисовалась ниже.
   useEffect(() => {
     const node = rootRef.current;
     if (!node) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        const seen = entries.some((entry) =>
+          isSetupProOfferSeen(entry.intersectionRect.height, entry.boundingClientRect.height, window.innerHeight)
+        );
+        if (!seen) return;
         observer.disconnect();
-        trackEvent("dash.paywall_viewed", { feature: `setup-${variant}` });
+        markViewed();
       },
-      { threshold: 0.3 }
+      { threshold: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3] }
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [variant]);
+  }, [markViewed]);
 
   if (muted) return null;
 
@@ -74,6 +85,7 @@ export default function SetupProOffer({
   }
 
   const decline = () => {
+    markViewed();
     try {
       window.localStorage.setItem(SETUP_PRO_DECLINED_KEY, String(Date.now()));
     } catch {
@@ -137,6 +149,7 @@ export default function SetupProOffer({
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             <Link
               href="/dashboard/subscription"
+              onClick={markViewed}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-center text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
             >
               {offer.cta}
