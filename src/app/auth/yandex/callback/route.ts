@@ -5,6 +5,7 @@ import {
   authenticateWithYandex,
   YandexAuthError,
 } from "@/lib/yandex-auth";
+import { LOGIN_NEXT_COOKIE, readLoginNextCookie } from "@/lib/login-next";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import {
   readOAuthRegistrationAttribution,
@@ -108,7 +109,9 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const startPath = readRegistrationStartPath(request.cookies.get(REGISTRATION_START_COOKIE)?.value);
+    const startPath =
+      readLoginNextCookie(request.cookies.get(LOGIN_NEXT_COOKIE)?.value) ??
+      readRegistrationStartPath(request.cookies.get(REGISTRATION_START_COOKIE)?.value);
     const response = NextResponse.redirect(appUrl(startPath ?? "/dashboard", request));
     const secure =
       process.env.NEXTAUTH_URL?.startsWith("https://") ??
@@ -124,6 +127,7 @@ export async function GET(request: NextRequest) {
     });
     response.cookies.set({ name: REGISTRATION_UTM_COOKIE, value: "", path: "/", maxAge: 0 });
     response.cookies.set({ name: REGISTRATION_START_COOKIE, value: "", path: "/", maxAge: 0 });
+    response.cookies.set({ name: LOGIN_NEXT_COOKIE, value: "", path: "/", maxAge: 0 });
     return clearStateCookie(response);
   } catch (error) {
     if (error instanceof YandexAuthError) {

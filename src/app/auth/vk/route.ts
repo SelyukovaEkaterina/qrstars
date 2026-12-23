@@ -2,6 +2,7 @@ import { encode } from "next-auth/jwt";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authenticateWithVk, VkAuthError } from "@/lib/vk-auth";
+import { LOGIN_NEXT_COOKIE, readLoginNextCookie } from "@/lib/login-next";
 import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import {
   readOAuthRegistrationAttribution,
@@ -120,6 +121,7 @@ export async function POST(request: Request) {
       process.env.NEXTAUTH_URL?.startsWith("https://") ??
       process.env.NODE_ENV === "production";
     const redirectTo =
+      readLoginNextCookie(cookieStore.get(LOGIN_NEXT_COOKIE)?.value) ??
       readRegistrationStartPath(cookieStore.get(REGISTRATION_START_COOKIE)?.value) ?? "/dashboard";
     const response = NextResponse.json({ success: true, redirectTo });
     response.cookies.set({
@@ -133,6 +135,7 @@ export async function POST(request: Request) {
     });
     response.cookies.set({ name: REGISTRATION_UTM_COOKIE, value: "", path: "/", maxAge: 0 });
     response.cookies.set({ name: REGISTRATION_START_COOKIE, value: "", path: "/", maxAge: 0 });
+    response.cookies.set({ name: LOGIN_NEXT_COOKIE, value: "", path: "/", maxAge: 0 });
     return response;
   } catch (error) {
     if (error instanceof VkAuthError) {

@@ -28,7 +28,7 @@ export const DASH_CLIENT_EVENTS = [
   "dash.section_viewed",
   /** Клик по ссылке на «Тариф и оплата»: props.from (раздел), text, place, nav. */
   "dash.upgrade_clicked",
-  /** Показан paywall платной функции: props.feature (landing | gif | stl). */
+  /** Показан paywall платной функции: props.feature (landing | gif | stl | setup-{вариант} — финал мастера). */
   "dash.paywall_viewed",
   /** Нажата кнопка оплаты: props.plan, billing, consent (стояла ли галочка автосписаний). */
   "dash.checkout_clicked",

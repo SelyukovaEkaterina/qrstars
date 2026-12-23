@@ -26,7 +26,7 @@ export default async function SetupStartPage({
   const isRerun = rerun === "1" || rerun === "true";
   const userId = (session.user as Record<string, unknown>).id as string;
 
-  const [establishments, ownedCount, subscription, userRow] = await Promise.all([
+  const [establishmentRows, ownedCount, subscription, userRow] = await Promise.all([
     prisma.establishment.findMany({
       where: establishmentAccessWhere(userId),
       select: {
@@ -39,6 +39,7 @@ export default async function SetupStartPage({
         legalName: true,
         inn: true,
         businessCardId: true,
+        userId: true,
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -50,6 +51,10 @@ export default async function SetupStartPage({
     }),
   ]);
 
+  const establishments = establishmentRows.map(({ userId: ownerId, ...rest }) => ({
+    ...rest,
+    isOwn: ownerId === userId,
+  }));
   const plan = effectivePlan(subscription);
   const canAddNewEstablishment = canAddEstablishment(plan, ownedCount);
   const paid = hasPaidFeatures(plan);

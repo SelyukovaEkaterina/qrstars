@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import VkIdLogin from "@/components/auth/VkIdLogin";
 import YandexIdLogin from "@/components/auth/YandexIdLogin";
+import { LOGIN_NEXT_PARAM, safeLoginNext } from "@/lib/login-next";
 
 function LoginForm() {
   const router = useRouter();
@@ -36,7 +37,7 @@ function LoginForm() {
       setError("Неверный email или пароль");
       setLoading(false);
     } else {
-      router.push("/dashboard");
+      router.push(safeLoginNext(searchParams.get(LOGIN_NEXT_PARAM)) ?? "/dashboard");
     }
   };
 

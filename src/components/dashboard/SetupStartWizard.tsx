@@ -99,9 +99,11 @@ import {
 } from "lucide-react";
 import { FORM_PRESETS } from "@/lib/form-config";
 import { EVENT_LIMITS, EVENT_TEMPLATES, getEventTemplate, type EventTemplateId } from "@/lib/setup-starter-event";
-import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
+import { REDIRECT_INTERSTITIAL_SECONDS, redirectTargetLabel } from "@/lib/redirect-interstitial";
 import { projectNameFromUrl } from "@/lib/redirect-project-name";
 import SetupDesignPicker from "@/components/dashboard/SetupDesignPicker";
+import SetupProOffer from "@/components/dashboard/SetupProOffer";
+import { setupProOfferForIntent } from "@/lib/setup-pro-offer";
 import SetupQuickCreate, { type QuickMode } from "@/components/dashboard/SetupQuickCreate";
 import { signOutTo } from "@/lib/sign-out-client";
 
@@ -397,6 +399,8 @@ export type SetupEstablishmentOption = {
   inn: string | null;
   industry: string | null;
   businessCardId?: string | null;
+  /** false — чужой проект (доступ команды): PRO там зависит от подписки владельца. */
+  isOwn?: boolean;
 };
 
 interface SetupStartWizardProps {
@@ -1239,6 +1243,31 @@ export default function SetupStartWizard({
     router.push(href);
   };
 
+  // Предложение PRO на финале: только на FREE, в своём проекте и если нет другого оффера.
+  const proOffer =
+    result &&
+    !rerun &&
+    !paidFeatures &&
+    !result.taplinkOffer &&
+    requestedPlan !== "NETWORK" &&
+    !(usingExistingOrg && selectedEstablishment?.isOwn === false)
+      ? setupProOfferForIntent(result.intent)
+      : null;
+  const proOfferCard = proOffer && (
+    <SetupProOffer
+      offer={proOffer}
+      targetLabel={
+        proOffer.variant === "redirect"
+          ? redirectTargetLabel(form.redirectUrl.includes("://") ? form.redirectUrl.trim() : `https://${form.redirectUrl.trim()}`)
+          : null
+      }
+      force={requestedPlan === "PRO"}
+      onDecline={() =>
+        trackEvent("setup.next_step_clicked", { intent: result?.intent ?? null, destination: "pro_declined" })
+      }
+    />
+  );
+
   if (step === "success" && result && result.intent === "card") {
     const scanUrl = scanUrlForCode(result.qrcode.code);
     const projectId = result.establishment?.id;
@@ -1355,6 +1384,8 @@ export default function SetupStartWizard({
               Наклейте QR на щиток, котёл или бойлер после работы. Через полгода клиент отсканирует его и позвонит вам, а не будет искать нового мастера.
             </p>
           </Card>
+
+          {proOfferCard}
 
           {!rerun && (
             <Card className="p-4 space-y-3 border-slate-200 bg-white/90">
@@ -1709,6 +1740,8 @@ export default function SetupStartWizard({
             </Card>
           )}
 
+          {proOfferCard}
+
           {isSimpleQr && !rerun && (
             <SetupDesignPicker
               scanUrl={scanUrl}
@@ -1747,7 +1780,7 @@ export default function SetupStartWizard({
             </p>
           ) : (
             <div className="space-y-3">
-              {requestedPlan && !paidFeatures && (
+              {requestedPlan && !paidFeatures && !proOffer && (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-left">
                   <p className="text-sm text-indigo-900">
                     Вы выбрали тариф {requestedPlan === "NETWORK" ? "«Сеть»" : "PRO"} на сайте —{" "}

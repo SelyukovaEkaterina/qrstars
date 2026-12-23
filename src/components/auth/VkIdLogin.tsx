@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as VKID from "@vkid/sdk";
 import type { AuthResponse } from "@vkid/sdk";
+import { rememberLoginNext } from "@/lib/login-next";
 import { rememberRegistrationUtm } from "@/lib/registration-utm";
 
 const VK_PKCE_STORAGE_KEY = "qrstars_vk_code_verifier";
@@ -60,6 +61,7 @@ export default function VkIdLogin() {
 
   useEffect(() => {
     rememberRegistrationUtm(window.location.search);
+    rememberLoginNext(window.location.pathname, window.location.search);
   }, []);
 
   useEffect(() => {

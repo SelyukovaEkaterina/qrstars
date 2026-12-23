@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { rememberLoginNext } from "@/lib/login-next";
 import { rememberRegistrationUtm } from "@/lib/registration-utm";
 
 export default function YandexIdLogin() {
   useEffect(() => {
     rememberRegistrationUtm(window.location.search);
+    rememberLoginNext(window.location.pathname, window.location.search);
   }, []);
 
   return (
