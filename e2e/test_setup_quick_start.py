@@ -944,3 +944,39 @@ def test_quick_start_redirect_into_existing_project(base_url):
     assert data["qrcode"]["mode"] == "REDIRECT"
     ests = session.get(f"{base_url}/api/establishments").json()["establishments"]
     assert len(ests) == 1
+
+
+def test_quick_start_uses_style_chosen_before_registration(base_url):
+    """Стиль с предпросмотра на /register доезжает до QR; неизвестный id не ломает создание."""
+    for preset, expected in (("art-heart", "qr-preset-art-heart"), ("../nope", "qr-preset-classic")):
+        email = unique_email("qs-draft")
+        password = "secure123"
+        reg = req_lib.post(
+            f"{base_url}/api/auth/register",
+            json={"email": email, "password": password, "consentPd": True},
+        )
+        assert reg.status_code == 200
+        session = req_lib.Session()
+        login(session, base_url, email, password)
+        r = session.post(
+            f"{base_url}/api/setup/quick-start",
+            json={"intent": "redirect", "redirectUrl": "example.com/promo", "qrStylePresetId": preset},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["qrcode"]["qrStyleTemplateId"] == expected
+
+
+def test_register_shows_qr_step_before_form(base_url):
+    """Ссылка и отзывы — сначала QR; меню, визитка, тариф и приглашение — сразу форма."""
+    for query in ("", "?intent=redirect", "?intent=reviews", "?utm_campaign=reviews_landing"):
+        html = req_lib.get(f"{base_url}/register{query}").text
+        assert 'id="register-quick-url"' in html, query
+        assert 'id="password"' not in html, query
+        assert "Зарегистрироваться без ссылки" in html, query
+        # Остальные сценарии видны и ведут в форму с сохранением меток.
+        for intent in ("menu", "card", "form", "landing", "event", "file"):
+            assert f"intent={intent}" in html, (query, intent)
+    for query in ("?intent=menu", "?intent=card", "?intent=file", "?plan=pro", "?establishmentInvite=x", "?taplink=x"):
+        html = req_lib.get(f"{base_url}/register{query}").text
+        assert 'id="register-quick-url"' not in html, query
+        assert 'id="password"' in html, query

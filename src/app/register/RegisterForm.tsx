@@ -10,13 +10,17 @@ import { resolveMetrikaClientId, getMetrikaClientIdFromSearchParams } from "@/li
 import {
   parseRegistrationUtmFromSearchParams,
   buildDashboardStartUrl,
+  rememberRegistrationUtm,
   resolveRegistrationSubtitle,
 } from "@/lib/registration-utm";
+import { rememberLoginNext } from "@/lib/login-next";
 import VkIdLogin from "@/components/auth/VkIdLogin";
 import { rememberGeneratorStyle } from "@/components/dashboard/GeneratorStyleImporter";
 import YandexIdLogin from "@/components/auth/YandexIdLogin";
 import { REFERRAL_BONUS_DAYS } from "@/lib/referral-shared";
 import { trackMetrikaGoal } from "@/lib/track-event";
+import RegisterQuickQr from "@/components/auth/RegisterQuickQr";
+import { registerQuickMode } from "@/lib/register-draft";
 
 function RegisterForm() {
   const router = useRouter();
@@ -36,6 +40,12 @@ function RegisterForm() {
   const [consentPd, setConsentPd] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Сначала QR по ссылке, потом регистрация (см. RegisterQuickQr).
+  const quickMode = registerQuickMode(searchParams);
+  const [quickReady, setQuickReady] = useState(false);
+  const [quickSkipped, setQuickSkipped] = useState(false);
+  const showQuick = quickMode !== null && !quickSkipped;
+  const showForm = !showQuick || quickReady;
   const registerSubtitle = resolveRegistrationSubtitle(searchParams);
 
   useEffect(() => {
@@ -56,6 +66,13 @@ function RegisterForm() {
     // и на клик по ссылке на лендинге (trackLinks), поэтому для визита нужна JS-цель.
     trackMetrikaGoal("register_view");
   }, []);
+
+  useEffect(() => {
+    // Кнопки VK / Яндекс сами запоминают метки, но на шаге «сначала QR» их ещё нет на экране,
+    // а «Войти» уводит на /login без параметров.
+    rememberRegistrationUtm(window.location.search);
+    rememberLoginNext(window.location.pathname, window.location.search);
+  }, [searchParams]);
 
   useEffect(() => {
     // Дизайн из генератора на лендинге переживает и вход через VK / Яндекс (уход со страницы).
@@ -149,7 +166,7 @@ function RegisterForm() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-white flex items-center justify-center px-4">
+    <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-white flex items-center justify-center px-4 py-8">
       <div className="max-w-sm w-full space-y-5">
         <div className="text-center">
           <a
@@ -159,7 +176,7 @@ function RegisterForm() {
           >
             <img src="/logo.svg" alt="QrStars" className="h-10 w-auto" />
           </a>
-          <p className="text-gray-500 mt-2">{registerSubtitle}</p>
+          {!showQuick && <p className="text-gray-500 mt-2">{registerSubtitle}</p>}
           <p className="mt-1 text-sm font-medium text-indigo-700">
             Бесплатно навсегда · банковская карта не нужна
           </p>
@@ -180,6 +197,17 @@ function RegisterForm() {
           </div>
         )}
 
+        {showQuick && quickMode && (
+          <RegisterQuickQr
+            mode={quickMode}
+            query={searchParams.toString()}
+            onReadyChange={setQuickReady}
+            onSkip={() => setQuickSkipped(true)}
+          />
+        )}
+
+        {showForm && (
+        <>
         {error && (
           <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>
         )}
@@ -277,6 +305,8 @@ function RegisterForm() {
           {loading ? "Создаём аккаунт..." : "Зарегистрироваться"}
         </Button>
         </form>
+        </>
+        )}
 
         <p className="text-sm text-gray-500 text-center">
           Уже есть аккаунт?{" "}

@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 import { ArrowRight, FileUp, Link2, QrCode, Wifi } from "lucide-react";
 import Button from "@/components/ui/Button";
+import MapReviewHint from "@/components/dashboard/MapReviewHint";
+import { detectMapReviewLink, type MapReviewPlatform } from "@/lib/map-review-link";
 import { classifyQuickInput } from "@/lib/quick-input";
 import { REDIRECT_INTERSTITIAL_SECONDS } from "@/lib/redirect-interstitial";
 
@@ -19,7 +21,10 @@ export type QuickMode = "link" | "file" | "wifi";
 export default function SetupQuickCreate({
   loading,
   paidFeatures,
+  initialUrl = "",
+  suggestReviews = true,
   onLink,
+  onReviews,
   onCreate,
   onInvalid,
 }: {
@@ -27,6 +32,11 @@ export default function SetupQuickCreate({
   paidFeatures: boolean;
   /** Ссылка распознана — дальше как раньше: форма редиректа и создание QR. */
   onLink: (url: string) => void;
+  /** Ссылка, вставленная ещё до входа, — подставляем в поле. */
+  initialUrl?: string;
+  /** Предлагать «QR для отзывов» для карточек 2GIS / Яндекс Карт (не нужно, если площадка уже есть). */
+  suggestReviews?: boolean;
+  onReviews: (url: string, platform: MapReviewPlatform) => void;
   /** Создать QR на файл / Wi‑Fi. Возвращает текст ошибки или null при успехе. */
   onCreate: (
     intent: "file" | "wifi",
@@ -36,7 +46,9 @@ export default function SetupQuickCreate({
   onInvalid: (reason: string, input: string, mode: QuickMode) => void;
 }) {
   const [mode, setMode] = useState<QuickMode>("link");
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
+  /** Вставили карточку с карт: спрашиваем, нужны отзывы или просто ссылка. */
+  const [mapLink, setMapLink] = useState<{ url: string; platform: MapReviewPlatform } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [ssid, setSsid] = useState("");
@@ -64,6 +76,11 @@ export default function SetupQuickCreate({
     const input = classifyQuickInput(raw);
     if (input.kind === "link") {
       setError("");
+      const platform = suggestReviews ? detectMapReviewLink(input.url) : null;
+      if (platform && mapLink?.url !== input.url) {
+        setMapLink({ url: input.url, platform });
+        return;
+      }
       onLink(input.url);
       return;
     }
@@ -208,6 +225,7 @@ export default function SetupQuickCreate({
             value={url}
             onChange={(e) => {
               setUrl(e.target.value);
+              setMapLink(null);
               if (error) setError("");
             }}
             placeholder="https://example.com"
@@ -220,6 +238,15 @@ export default function SetupQuickCreate({
             {!busy && <ArrowRight className="ml-2 h-4 w-4" />}
           </Button>
         </form>
+      )}
+
+      {mode === "link" && mapLink && (
+        <MapReviewHint
+          platform={mapLink.platform}
+          disabled={busy}
+          onReviews={() => onReviews(mapLink.url, mapLink.platform)}
+          onLink={() => onLink(mapLink.url)}
+        />
       )}
 
       {mode === "file" && (

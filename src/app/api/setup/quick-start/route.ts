@@ -36,7 +36,7 @@ import {
 } from "@/lib/establishment-industry";
 import { ensureQrStylePresets } from "@/lib/ensure-qr-style-presets";
 import { isGeneratorStyleLayout } from "@/lib/generator-style";
-import { isBuiltInQrStyleTemplateId, qrStylePresetTemplateId } from "@/lib/qr-code-templates";
+import { QR_CODE_TEMPLATES, isBuiltInQrStyleTemplateId, qrStylePresetTemplateId } from "@/lib/qr-code-templates";
 import { findRedirectUrlProblem } from "@/lib/redirect-url";
 import { issueProIntroOffer } from "@/lib/subscription-intro-offer";
 import {
@@ -201,7 +201,10 @@ export async function POST(request: Request) {
   }
   const professionPreset =
     rawIntent === "card" ? professionQrStylePreset(body.profession) : null;
+  // Стиль, выбранный на предпросмотре до регистрации, важнее отраслевого и стиля из генератора.
+  const chosenPreset = QR_CODE_TEMPLATES.find((preset) => preset.id === body.qrStylePresetId)?.id;
   const qrStyleTemplateId =
+    (chosenPreset ? qrStylePresetTemplateId(chosenPreset) : null) ??
     (await findFirstQrGeneratorStyleId(userId)) ??
     qrStylePresetTemplateId(professionPreset ?? industryQrStylePreset(industry));
   // Свой стиль (из генератора) клиент не найдёт среди встроенных — отдаём его вместе с QR,

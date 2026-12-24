@@ -23,7 +23,7 @@ const YandexMapsOrgConfirm = forwardRef<
     value: string;
     onChange: (url: string) => void;
     onConfirmedChange?: (canonicalUrl: string | null) => void;
-    onConfirmed?: (canonicalUrl: string) => void;
+    onConfirmed?: (canonicalUrl: string, orgName: string) => void;
     label: string;
     required?: boolean;
     placeholder?: string;
@@ -125,7 +125,7 @@ const YandexMapsOrgConfirm = forwardRef<
     onChange(preview.canonicalUrl);
     setPreview({ ...preview, confirmed: true });
     onConfirmedChange?.(preview.canonicalUrl);
-    onConfirmed?.(preview.canonicalUrl);
+    onConfirmed?.(preview.canonicalUrl, preview.name);
   };
 
   return (

@@ -104,6 +104,9 @@ import { projectNameFromUrl } from "@/lib/redirect-project-name";
 import SetupDesignPicker from "@/components/dashboard/SetupDesignPicker";
 import SetupProOffer from "@/components/dashboard/SetupProOffer";
 import { setupProOfferForIntent } from "@/lib/setup-pro-offer";
+import MapReviewHint from "@/components/dashboard/MapReviewHint";
+import { detectMapReviewLink, type MapReviewPlatform } from "@/lib/map-review-link";
+import { takeRegisterDraft } from "@/lib/register-draft";
 import SetupQuickCreate, { type QuickMode } from "@/components/dashboard/SetupQuickCreate";
 import { signOutTo } from "@/lib/sign-out-client";
 
@@ -571,6 +574,14 @@ export default function SetupStartWizard({
   const [cardLinkShared, setCardLinkShared] = useState(false);
   // «Просто QR на ссылку» прямо на экране выбора: ссылка → сразу готовый QR, без второй формы.
   const quickSubmitPending = useRef(false);
+  /** Ссылка Яндекс Карт подставлена — сразу проверяем карточку, человеку остаётся «Да, это мы». */
+  const yandexAutoCheckPending = useRef(false);
+  /** Создание уже запускали здесь: проект на сервере — наш, а не признак устаревшей страницы. */
+  const createStartedRef = useRef(false);
+  /** Черновик с `/register`: ссылка и стиль, выбранные до регистрации. */
+  const draftHandled = useRef(false);
+  const draftStyleRef = useRef<string | null>(null);
+  const [draftLink, setDraftLink] = useState("");
   // Импорт с Taplink: имя, телефон и мессенджеры — в поля мастера, остальное уходит в quick-start.
   const taplinkParam = searchParams.get("taplink")?.trim() ?? "";
   const [taplinkCard, setTaplinkCard] = useState<TaplinkImportedCard | null>(null);
@@ -640,7 +651,7 @@ export default function SetupStartWizard({
       .then((data: { establishments?: unknown[] } | null) => {
         if (cancelled || !data?.establishments?.length) return;
         // Проект создан только что в этом же мастере — это не устаревшая страница.
-        if (creatingRef.current) return;
+        if (creatingRef.current || createStartedRef.current) return;
         window.location.reload();
       })
       .catch(() => {});
@@ -687,10 +698,13 @@ export default function SetupStartWizard({
     });
   };
 
-  const createFromForm = async (confirmedYandex?: string | null) => {
+  const createFromForm = async (confirmedYandex?: string | null, orgName?: string) => {
     if (!intent || loading || creatingRef.current) return;
 
     const confirmed = confirmedYandex ?? yandexConfirmedUrl;
+    // Название не вписали — берём с подтверждённой карточки Яндекс Карт.
+    const projectName = form.name.trim() || (intent === "reviews" ? orgName?.trim().slice(0, 100) ?? "" : "");
+    if (projectName && !form.name.trim()) setForm((prev) => ({ ...prev, name: projectName }));
     const reviewsNeedLink =
       intent === "reviews" && (!usingExistingOrg || !existingHasReviewPlatform);
     const yandexRequired = reviewsNeedLink && reviewPlatform === "yandex";
@@ -778,7 +792,7 @@ export default function SetupStartWizard({
         reportFormFailure(intent, "client", tgError);
         return;
       }
-    } else if (!usingExistingOrg && !form.name.trim() && intent !== "redirect") {
+    } else if (!usingExistingOrg && !projectName && intent !== "redirect") {
       const msg = intent === "event" ? "Укажите название мероприятия" : "Укажите название проекта";
       setError(msg);
       reportFormFailure(intent, "client", msg);
@@ -802,6 +816,7 @@ export default function SetupStartWizard({
       orgMode: usingExistingOrg ? "existing" : "new",
     });
     creatingRef.current = true;
+    createStartedRef.current = true;
     setLoading(true);
     setError("");
     setCardEditorProjectId(null);
@@ -846,7 +861,8 @@ export default function SetupStartWizard({
         return;
       }
 
-      const payload: Record<string, string | boolean> = { ...form, intent };
+      const payload: Record<string, string | boolean> = { ...form, name: projectName, intent };
+      if (draftStyleRef.current) payload.qrStylePresetId = draftStyleRef.current;
       if (industry) payload.industry = industry;
       if (intent === "form") payload.formPresetId = formPresetId;
       if (intent === "event") {
@@ -954,6 +970,7 @@ export default function SetupStartWizard({
     // Двойной клик по карточке сценария создавал два QR.
     if (!selectedEstablishmentId || creatingRef.current) return;
     creatingRef.current = true;
+    createStartedRef.current = true;
     trackEvent("setup.form_submitted", { intent: value, orgMode: "existing" });
     setLoading(true);
     setError("");
@@ -1007,17 +1024,54 @@ export default function SetupStartWizard({
   // Быстрая ссылка: шаг формы уже открыт с подставленной ссылкой — создаём QR сразу.
   // При ошибке человек остаётся в форме редиректа с текстом ошибки и своей ссылкой.
   useEffect(() => {
-    if (!quickSubmitPending.current || step !== "form" || intent !== "redirect") return;
+    if (!quickSubmitPending.current || step !== "form" || (intent !== "redirect" && intent !== "reviews")) return;
     quickSubmitPending.current = false;
     void createFromForm();
     // createFromForm читает актуальное состояние этого рендера.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, intent, form.redirectUrl]);
+  }, [step, intent, form.redirectUrl, form.twoGisUrl]);
 
-  const startQuickLink = (url: string) => {
+  useEffect(() => {
+    if (!yandexAutoCheckPending.current || step !== "form" || intent !== "reviews") return;
+    if (!yandexCheckRef.current) return;
+    yandexAutoCheckPending.current = false;
+    void yandexCheckRef.current.check();
+  }, [step, intent, reviewPlatform, form.yandexMapsUrl]);
+
+  /**
+   * Ссылка на карточку 2GIS / Яндекс Карт → сценарий «Отзывы» с уже подставленной ссылкой.
+   * С названием и ссылкой 2GIS QR создаётся сразу, у Яндекса сначала подтверждают организацию.
+   */
+  const startReviewsFromLink = (url: string, platform: MapReviewPlatform, via: string, name = "") => {
+    trackEvent("setup.intent_selected", {
+      intent: "reviews",
+      via,
+      orgMode: usingExistingOrg ? "existing" : orgMode ?? "new",
+    });
+    setIntent("reviews");
+    setError("");
+    setYandexUrlFieldError("");
+    setTwoGisFieldError("");
+    setTwoGisWarning("");
+    setYandexConfirmedUrl(null);
+    setReviewPlatform(platform);
+    proceedWithIntent("reviews");
+    const link = extractPastedUrl(url);
+    setForm((prev) => ({
+      ...prev,
+      name: name || prev.name,
+      redirectUrl: "",
+      twoGisUrl: platform === "2gis" ? link : "",
+      yandexMapsUrl: platform === "yandex" ? link : "",
+    }));
+    if (platform === "yandex") yandexAutoCheckPending.current = true;
+    else if (name) quickSubmitPending.current = true;
+  };
+
+  const startQuickLink = (url: string, via = "quick_link") => {
     trackEvent("setup.intent_selected", {
       intent: "redirect",
-      via: "quick_link",
+      via,
       orgMode: usingExistingOrg ? "existing" : orgMode ?? "new",
     });
     setIntent("redirect");
@@ -1051,6 +1105,7 @@ export default function SetupStartWizard({
     });
     trackEvent("setup.form_submitted", { intent: value, rerun, orgMode: usingExistingOrg ? "existing" : "new" });
     creatingRef.current = true;
+    createStartedRef.current = true;
     setLoading(true);
     setIntent(value);
     try {
@@ -1161,6 +1216,30 @@ export default function SetupStartWizard({
 
     proceedWithIntent(value);
   };
+
+  // «Сначала QR, потом регистрация»: ссылку вставили на /register — создаём QR без повторного ввода.
+  const applyRegisterDraft = () => {
+    const draft = takeRegisterDraft();
+    if (!draft) return;
+    if (existingEstablishments.length > 0) {
+      // Вошли в старый аккаунт: проект выбирает человек, ссылка ждёт в поле.
+      setDraftLink(draft.url);
+      return;
+    }
+    autoIntentHandled.current = true;
+    draftStyleRef.current = draft.stylePresetId ?? null;
+    const platform = draft.kind === "reviews" ? detectMapReviewLink(draft.url) : null;
+    if (platform) startReviewsFromLink(draft.url, platform, "register_draft", draft.name);
+    else startQuickLink(draft.url, "register_draft");
+  };
+
+  useEffect(() => {
+    if (draftHandled.current || rerun) return;
+    draftHandled.current = true;
+    applyRegisterDraft();
+    // Один раз при открытии мастера.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!autoSelectedIntent || autoIntentHandled.current || preselectedProject) return;
@@ -2118,7 +2197,14 @@ export default function SetupStartWizard({
             <SetupQuickCreate
               loading={loading}
               paidFeatures={paidFeatures}
-              onLink={startQuickLink}
+              key={draftLink}
+              initialUrl={draftLink}
+              suggestReviews={!(usingExistingOrg && existingHasReviewPlatform)}
+              onLink={(url) => startQuickLink(url)}
+              onReviews={(url, platform) => {
+                trackEvent("setup.alternative_clicked", { from: "maps_link", to: "reviews" });
+                startReviewsFromLink(url, platform, "maps_link");
+              }}
               onCreate={createQuick}
               onInvalid={reportQuickInvalid}
             />
@@ -2281,6 +2367,10 @@ export default function SetupStartWizard({
 
   const isReviews = intent === "reviews";
   const isRedirect = intent === "redirect";
+  const redirectMapPlatform =
+    isRedirect && !loading && !rerun && !(usingExistingOrg && existingHasReviewPlatform)
+      ? detectMapReviewLink(form.redirectUrl)
+      : null;
   const isMenu = intent === "menu";
   const isCard = intent === "card";
   const isForm = intent === "form";
@@ -2649,6 +2739,15 @@ export default function SetupStartWizard({
                       ? "При сканировании QR-кода гости будут сразу переходить по этой ссылке."
                       : `На бесплатном тарифе гость ${REDIRECT_INTERSTITIAL_SECONDS} сек. видит экран QrStars и переходит по ссылке. В PRO — переход сразу.`}
                   </p>
+                  {redirectMapPlatform && (
+                    <MapReviewHint
+                      platform={redirectMapPlatform}
+                      onReviews={() => {
+                        trackEvent("setup.alternative_clicked", { from: "maps_link", to: "reviews" });
+                        startReviewsFromLink(form.redirectUrl, redirectMapPlatform, "maps_link");
+                      }}
+                    />
+                  )}
                 </div>
                 {!usingExistingOrg && (
                   <Input
@@ -2784,9 +2883,9 @@ export default function SetupStartWizard({
                     setForm({ ...form, yandexMapsUrl: url });
                   }}
                   onConfirmedChange={setYandexConfirmedUrl}
-                  onConfirmed={(url) => {
+                  onConfirmed={(url, orgName) => {
                     setYandexConfirmedUrl(url);
-                    void createFromForm(url);
+                    void createFromForm(url, orgName);
                   }}
                 />
                 {yandexUrlFieldError && (
