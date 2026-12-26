@@ -46,7 +46,7 @@ export async function GET() {
 
   const ctx = buildSubscriptionContext(activeSubscription, establishmentCount);
 
-  const [renewalPriceChange, platformTariffChange, introOffer, referralInfo] = await Promise.all([
+  const [renewalPriceChange, platformTariffChange, introOffer, referralInfo, topQr] = await Promise.all([
     activeSubscription
       ? buildRenewalPriceChangeNotice(activeSubscription)
       : Promise.resolve(null),
@@ -55,6 +55,12 @@ export async function GET() {
     prisma.user.findUnique({
       where: { id: userId },
       select: { referredById: true, referralRewardReceived: { select: { id: true } } },
+    }),
+    // Главный QR человека: под его режим страница тарифов подбирает выгоды PRO.
+    prisma.qRCode.findFirst({
+      where: { userId },
+      orderBy: [{ scansCount: "desc" }, { createdAt: "asc" }],
+      select: { mode: true },
     }),
   ]);
 
@@ -75,6 +81,7 @@ export async function GET() {
         }
       : null,
     referralBonusDays: REFERRAL_BONUS_DAYS,
+    topQrMode: topQr?.mode ?? null,
   });
 }
 

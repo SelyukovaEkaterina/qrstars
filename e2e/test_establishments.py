@@ -1,5 +1,6 @@
 import time
 
+import requests
 import pytest
 
 from conftest import login, set_user_plan
@@ -169,3 +170,16 @@ def test_subscription_plans_network_is_yearly_five_points(owner_session, base_ur
     network = r.json()["plans"]["NETWORK"]
     assert network["pricing"]["yearlyRub"] == 2900
     assert network["establishmentLimit"] == 5
+
+
+def test_subscription_returns_top_qr_mode(owner_session, base_url):
+    """Режим главного QR нужен странице тарифов, чтобы подобрать выгоды PRO."""
+    body = owner_session.get(f"{base_url}/api/subscription").json()
+    qrcodes = owner_session.get(f"{base_url}/api/qrcodes").json()["qrcodes"]
+    assert "topQrMode" in body
+    if qrcodes:
+        assert body["topQrMode"] in {q["mode"] for q in qrcodes}
+
+
+def test_subscription_requires_auth(base_url):
+    assert requests.get(f"{base_url}/api/subscription").status_code == 401

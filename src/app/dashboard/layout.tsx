@@ -10,6 +10,7 @@ import { sessionUserId } from "@/lib/session-user";
 import DashboardChrome from "@/components/dashboard/DashboardChrome";
 import { findActiveSubscription, effectivePlan } from "@/lib/subscription-utils";
 import { orphanQrcodeWhere } from "@/lib/establishment-access";
+import { isNewAccount } from "@/lib/plan-highlights";
 import GeneratorStyleImporter from "@/components/dashboard/GeneratorStyleImporter";
 import DashboardActivityTracker from "@/components/dashboard/DashboardActivityTracker";
 import { Suspense } from "react";
@@ -41,7 +42,7 @@ export default async function DashboardLayout({
   const [user, needsSetup, setupProfile, activeSubscription, orphanQr] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { onboardingCompleted: true },
+      select: { onboardingCompleted: true, createdAt: true },
     }),
     userNeedsSetupGuide(userId),
     getSetupProfile(userId),
@@ -61,7 +62,7 @@ export default async function DashboardLayout({
       <Suspense fallback={null}>
         <GeneratorStyleImporter />
       </Suspense>
-      <DashboardChrome plan={plan} hasOrphanQrs={Boolean(orphanQr)}>
+      <DashboardChrome plan={plan} hasOrphanQrs={Boolean(orphanQr)} showCrossPromo={!isNewAccount(user.createdAt)}>
         {children}
       </DashboardChrome>
       {!needsSetup && (

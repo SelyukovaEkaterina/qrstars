@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -11,7 +11,7 @@ import {
   Crown,
   Loader2,
   Building2,
-  Sparkles,
+  ChevronDown,
   Calendar,
   CreditCard,
   CheckCircle,
@@ -27,6 +27,8 @@ import {
   calcSubscriptionAmount,
   type PlanId,
 } from "@/lib/plans";
+import { proHighlightsForMode } from "@/lib/plan-highlights";
+import { Qr3dShowcase } from "@/components/dashboard/Qr3dSample";
 import { LEGAL_OFFER_URL } from "@/lib/legal-urls";
 import { trackEvent } from "@/lib/track-event";
 import ReferralInviteCard from "@/components/dashboard/ReferralInviteCard";
@@ -60,6 +62,8 @@ interface SubscriptionResponse {
     message: string | null;
     daysUntilEffective: number;
   } | null;
+  /** Режим самого сканируемого QR — под него подбираются выгоды PRO. */
+  topQrMode?: string | null;
   referral?: { invited: boolean; bonusDays: number; bonusGranted: boolean } | null;
   introOffer?: {
     code: string;
@@ -264,6 +268,13 @@ export default function SubscriptionPage() {
   const isGift = isPaidActive && Boolean(subscription?.giftReason);
   const planCardPaidActive = isPaidActive && !isGift;
 
+  const canBuyPro = !planCardPaidActive;
+  const highlights = proHighlightsForMode(data.topQrMode);
+  const changeConsent = (value: boolean) => {
+    setRecurringConsent(value);
+    if (value) setConsentErrorPlan(null);
+  };
+
   const introOffer = data.introOffer;
   const priceFor = (planId: "PRO" | "NETWORK") => {
     const p = PLANS[planId].pricing;
@@ -286,53 +297,7 @@ export default function SubscriptionPage() {
     <div className="flex min-h-screen bg-gray-50">
       <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
         <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Тариф и оплата</h1>
-            <p className="text-gray-500 mt-1">
-              Ядро продукта бесплатно навсегда. Платные тарифы — усиление, не разблокировка.
-            </p>
-          </div>
-
-          <Card className="bg-gradient-to-r from-indigo-50 to-white border-indigo-100">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div>
-                <p className="text-sm text-gray-500">Ваш текущий тариф</p>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-1">
-                  <PlanBadge plan={currentPlan} />
-                  {isPaidActive && (
-                    <Badge variant="success">{isGift ? "Подарок за друга" : "Активна"}</Badge>
-                  )}
-                  {subscription?.cancelAtPeriodEnd && (
-                    <Badge variant="default">Отмена в конце периода</Badge>
-                  )}
-                </div>
-                <p className="text-sm text-gray-600 mt-2">
-                  Проектов: {estCount}
-                  {data.establishmentLimit != null
-                    ? ` / лимит ${data.establishmentLimit}`
-                    : ""}
-                </p>
-                {subscription?.currentPeriodEnd && isPaidActive && (
-                  <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    Действует до{" "}
-                    {new Date(subscription.currentPeriodEnd).toLocaleDateString("ru-RU")}
-                  </p>
-                )}
-                {isGift && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Подарочный PRO не продлевается сам и ничего не списывает. Оплатите PRO —
-                    оставшиеся дни добавятся к оплаченному периоду.
-                  </p>
-                )}
-              </div>
-              {isPaidActive && !isGift && !subscription?.cancelAtPeriodEnd && (
-                <Button variant="outline" size="sm" className="min-h-10 self-start sm:self-auto" onClick={handleCancel}>
-                  Отменить подписку
-                </Button>
-              )}
-            </div>
-          </Card>
+          <h1 className="text-2xl font-bold text-gray-900">Тариф и оплата</h1>
 
           {statusMessage && (
             <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
@@ -351,6 +316,49 @@ export default function SubscriptionPage() {
             >
               {notice.text}
             </div>
+          )}
+
+          {isPaidActive && (
+            <Card className="bg-gradient-to-r from-indigo-50 to-white border-indigo-100">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                  <p className="text-sm text-gray-500">Ваш текущий тариф</p>
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-1">
+                    <PlanBadge plan={currentPlan} />
+                    {isPaidActive && (
+                      <Badge variant="success">{isGift ? "Подарок за друга" : "Активна"}</Badge>
+                    )}
+                    {subscription?.cancelAtPeriodEnd && (
+                      <Badge variant="default">Отмена в конце периода</Badge>
+                    )}
+                  </div>
+                  <p className="text-sm text-gray-600 mt-2">
+                    Проектов: {estCount}
+                    {data.establishmentLimit != null
+                      ? ` / лимит ${data.establishmentLimit}`
+                      : ""}
+                  </p>
+                  {subscription?.currentPeriodEnd && isPaidActive && (
+                    <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5" />
+                      Действует до{" "}
+                      {new Date(subscription.currentPeriodEnd).toLocaleDateString("ru-RU")}
+                    </p>
+                  )}
+                  {isGift && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Подарочный PRO не продлевается сам и ничего не списывает. Оплатите PRO —
+                      оставшиеся дни добавятся к оплаченному периоду.
+                    </p>
+                  )}
+                </div>
+                {isPaidActive && !isGift && !subscription?.cancelAtPeriodEnd && (
+                  <Button variant="outline" size="sm" className="min-h-10 self-start sm:self-auto" onClick={handleCancel}>
+                    Отменить подписку
+                  </Button>
+                )}
+              </div>
+            </Card>
           )}
 
           {data.platformTariffChange && (
@@ -387,16 +395,45 @@ export default function SubscriptionPage() {
             </div>
           )}
 
-          {data.referral && !data.referral.bonusGranted && !planCardPaidActive && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-              <p className="font-medium">
-                Вы пришли по приглашению: +{data.referral.bonusDays} дней PRO в подарок
-              </p>
-              <p className="mt-1">
-                Оплатите PRO или «Сеть» — к оплаченному периоду добавим ещё{" "}
-                {data.referral.bonusDays} дней. Пригласившему вас тоже подарим месяц PRO.
-              </p>
-            </div>
+          {canBuyPro && (
+            <Card padding="sm" className="ring-2 ring-indigo-500 sm:p-6">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8">
+                <div className="space-y-5">
+                  <div>
+                    <Badge variant="info">
+                      <Crown className="mr-1 h-3 w-3" /> PRO
+                    </Badge>
+                    <h2 className="mt-2 text-xl font-bold text-gray-900 sm:text-2xl">{highlights.title}</h2>
+                    <PlanPrice price={priceFor("PRO")} />
+                  </div>
+                  <PlanCheckout
+                    planId="PRO"
+                    subscribing={subscribing}
+                    onSubscribe={() => handleSubscribe("PRO")}
+                    label={`Оформить PRO за ${formatRub(priceFor("PRO").main)}`}
+                    consent={recurringConsent}
+                    onConsentChange={changeConsent}
+                    consentError={consentErrorPlan === "PRO"}
+                    chargeNote={proChargeNote}
+                  />
+                  <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    {highlights.benefits.map((b) => (
+                      <li key={b.title} className="flex items-start gap-2.5">
+                        <Check className="mt-0.5 h-5 w-5 shrink-0 text-green-600" />
+                        <span>
+                          <span className="block text-sm font-semibold text-gray-900">{b.title}</span>
+                          <span className="block text-sm text-gray-600">{b.text}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <PlanFeatures planId="PRO" label="Все возможности PRO" />
+                </div>
+                <div className="mx-auto w-full max-w-xs lg:max-w-none">
+                  <Qr3dShowcase />
+                </div>
+              </div>
+            </Card>
           )}
 
           {introOffer && (
@@ -418,53 +455,64 @@ export default function SubscriptionPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <PlanCard
-              planId="FREE"
-              currentPlan={currentPlan}
-              isPaidActive={planCardPaidActive}
-              price={{ main: 0, suffix: "", note: "навсегда" }}
-              onSubscribe={() => {}}
-              subscribing={null}
-              disabled
-            />
-            <PlanCard
-              planId="PRO"
-              currentPlan={currentPlan}
-              isPaidActive={planCardPaidActive}
-              price={priceFor("PRO")}
-              onSubscribe={() => handleSubscribe("PRO")}
-              subscribing={subscribing}
-              disabled={(currentPlan === "PRO" && planCardPaidActive) || networkActive}
-              disabledReason={
-                networkActive
-                  ? "У вас активен тариф «Сеть» — в нём уже есть всё из PRO."
-                  : undefined
-              }
-              consent={recurringConsent}
-              onConsentChange={(v) => {
-                setRecurringConsent(v);
-                if (v) setConsentErrorPlan(null);
-              }}
-              consentError={consentErrorPlan === "PRO"}
-              chargeNote={proChargeNote}
-            />
-            <PlanCard
-              planId="NETWORK"
-              currentPlan={currentPlan}
-              isPaidActive={planCardPaidActive}
-              price={priceFor("NETWORK")}
-              onSubscribe={() => handleSubscribe("NETWORK")}
-              subscribing={subscribing}
-              disabled={networkActive}
-              consent={recurringConsent}
-              onConsentChange={(v) => {
-                setRecurringConsent(v);
-                if (v) setConsentErrorPlan(null);
-              }}
-              consentError={consentErrorPlan === "NETWORK"}
-              chargeNote={`Спишем ${formatRub(calcSubscriptionAmount("NETWORK", "yearly", estCount))} сейчас и далее раз в год.`}
-            />
+          {data.referral && !data.referral.bonusGranted && !planCardPaidActive && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+              <p className="font-medium">
+                Вы пришли по приглашению: +{data.referral.bonusDays} дней PRO в подарок
+              </p>
+              <p className="mt-1">
+                Оплатите PRO или «Сеть» — к оплаченному периоду добавим ещё{" "}
+                {data.referral.bonusDays} дней. Пригласившему вас тоже подарим месяц PRO.
+              </p>
+            </div>
+          )}
+
+          <div className={`grid grid-cols-1 items-start gap-4 sm:gap-6 ${networkActive ? "" : "lg:grid-cols-2"}`}>
+            {!networkActive && (
+              <Card padding="sm" className="space-y-4 sm:p-6">
+                <div>
+                  <Badge variant="info">
+                    <Building2 className="mr-1 h-3 w-3" /> Сеть
+                  </Badge>
+                  <p className="mt-2 font-semibold text-gray-900">{PLANS.NETWORK.tagline}</p>
+                  <PlanPrice price={priceFor("NETWORK")} />
+                </div>
+                <PlanCheckout
+                  planId="NETWORK"
+                  subscribing={subscribing}
+                  onSubscribe={() => handleSubscribe("NETWORK")}
+                  label="Оформить «Сеть»"
+                  secondary
+                  consent={recurringConsent}
+                  onConsentChange={changeConsent}
+                  consentError={consentErrorPlan === "NETWORK"}
+                  chargeNote={`Спишем ${formatRub(calcSubscriptionAmount("NETWORK", "yearly", estCount))} сейчас и далее раз в год.`}
+                />
+                <PlanFeatures planId="NETWORK" label="Что входит в «Сеть»" />
+              </Card>
+            )}
+            <Card padding="sm" className="space-y-4 sm:p-6">
+              {isPaidActive ? (
+                <>
+                  <p className="font-semibold text-gray-900">Ваш тариф: {formatPlanLabel(currentPlan)}</p>
+                  <PlanFeatures planId={currentPlan} label="Что входит" />
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-sm text-gray-500">Сейчас у вас</p>
+                    <div className="mt-1">
+                      <PlanBadge plan={currentPlan} />
+                    </div>
+                    <p className="mt-2 text-sm text-gray-600">
+                      Проектов: {estCount}
+                      {data.establishmentLimit != null ? ` из ${data.establishmentLimit}` : ""}
+                    </p>
+                  </div>
+                  <PlanFeatures planId="FREE" label="Что входит в FREE" />
+                </>
+              )}
+            </Card>
           </div>
 
           <p className="text-xs text-gray-500 text-center">
@@ -618,168 +666,108 @@ const paymentStatusConfig: Record<
   FAILED: { variant: "danger", label: "Не прошёл", icon: XCircle },
 };
 
-function PlanCard({
-  planId,
-  currentPlan,
-  isPaidActive,
+function PlanPrice({
   price,
-  priceHint,
-  periodSwitch,
-  onSubscribe,
+}: {
+  price: { main: number; suffix: string; note: string; compareAt?: number };
+}) {
+  return (
+    <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+      {price.compareAt != null && price.compareAt !== price.main && (
+        <s className="text-lg text-gray-400">{formatRub(price.compareAt)}</s>
+      )}
+      <span className="text-3xl font-bold text-gray-900">{formatRub(price.main)}</span>
+      <span className="text-sm text-gray-500">{price.suffix}</span>
+      <span className="text-sm text-green-700">{price.note}</span>
+    </p>
+  );
+}
+
+function PlanFeatures({ planId, label }: { planId: PlanId; label: string }) {
+  return (
+    <details className="group border-t border-gray-100 pt-2">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-indigo-600 [&::-webkit-details-marker]:hidden">
+        {label}
+        <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <ul className="mt-2 space-y-2">
+        {PLANS[planId].features.map((text) => (
+          <li key={text} className="flex items-start gap-2 text-sm text-gray-700">
+            <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Согласие на автосписания и кнопка оплаты — всегда рядом, до списка возможностей. */
+function PlanCheckout({
+  planId,
   subscribing,
-  disabled,
-  disabledReason,
+  onSubscribe,
+  label,
+  secondary,
   consent,
   onConsentChange,
   consentError,
   chargeNote,
 }: {
-  planId: PlanId;
-  currentPlan: PlanId;
-  isPaidActive: boolean;
-  price: { main: number; suffix: string; note: string; compareAt?: number };
-  priceHint?: string;
-  periodSwitch?: ReactNode;
-  onSubscribe: () => void;
+  planId: "PRO" | "NETWORK";
   subscribing: string | null;
-  disabled: boolean;
-  disabledReason?: string;
-  consent?: boolean;
-  onConsentChange?: (value: boolean) => void;
-  consentError?: boolean;
-  chargeNote?: string;
+  onSubscribe: () => void;
+  label: string;
+  secondary?: boolean;
+  consent: boolean;
+  onConsentChange: (value: boolean) => void;
+  consentError: boolean;
+  chargeNote: string;
 }) {
-  const plan = PLANS[planId];
-  const isCurrent = currentPlan === planId;
-  const isPaidPlan = planId === "PRO" || planId === "NETWORK";
-
   return (
-    <Card
-      className={`flex flex-col h-full ${
-        isCurrent ? "ring-2 ring-indigo-500" : plan.highlighted ? "ring-2 ring-indigo-200" : ""
-      } ${isCurrent && planId === "FREE" ? "opacity-90" : ""}`}
-    >
-      <div className="space-y-4 flex-1 flex flex-col">
-        <div className="flex items-center justify-between gap-2">
-          {planId === "FREE" ? (
-            <Badge variant="default">
-              <Sparkles className="w-3 h-3 mr-1" /> FREE
-            </Badge>
-          ) : planId === "PRO" ? (
-            <Badge variant="info">
-              <Crown className="w-3 h-3 mr-1" /> PRO
-            </Badge>
-          ) : (
-            <Badge variant="info">
-              <Building2 className="w-3 h-3 mr-1" /> Сеть
-            </Badge>
-          )}
-          {isCurrent && (
-            <span className="text-xs font-medium text-indigo-600">Ваш тариф</span>
-          )}
-        </div>
-
-        <p className="text-sm text-gray-500">{plan.tagline}</p>
-
-        {periodSwitch && !(isCurrent && isPaidActive) && periodSwitch}
-
-        <div>
-          {price.compareAt != null && price.compareAt !== price.main && (
-            <p className="text-sm text-gray-400 line-through">{formatRub(price.compareAt)}</p>
-          )}
-          <p className="text-3xl font-bold text-gray-900">
-            {price.main === 0 ? "0 ₽" : formatRub(price.main)}
+    <div className="space-y-3">
+      <div
+        id={`recurring-consent-${planId}`}
+        className={`rounded-lg border p-3 transition-colors ${
+          consentError ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"
+        }`}
+      >
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(e) => onConsentChange(e.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <span className="text-xs leading-relaxed text-gray-700">
+            Согласен на автоматические списания по{" "}
+            <a
+              href={LEGAL_OFFER_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-indigo-600 hover:underline"
+            >
+              условиям оферты
+            </a>
+            . {chargeNote} Следующее списание — в дату окончания периода (около 06:00 МСК), отменить
+            можно в один клик на этой странице.
+          </span>
+        </label>
+        {consentError && (
+          <p role="alert" className="mt-2 pl-8 text-xs font-medium text-amber-800">
+            Отметьте согласие, чтобы перейти к оплате
           </p>
-          {price.suffix && (
-            <p className="text-sm text-gray-500">{price.suffix}</p>
-          )}
-          {price.note && (
-            <p className="text-xs text-green-600 mt-1">{price.note}</p>
-          )}
-          {priceHint && (
-            <p className="text-xs text-gray-500 mt-1">{priceHint}</p>
-          )}
-        </div>
-
-        <p className="text-xs text-gray-500">{plan.establishmentLimitNote}</p>
-
-        <hr />
-
-        <ul className="space-y-2 flex-1">
-          {plan.features.map((text) => (
-            <li key={text} className="flex items-start gap-2 text-sm text-gray-700">
-              <Check className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
-              <span>{text}</span>
-            </li>
-          ))}
-        </ul>
-
-        {isPaidPlan && (
-          <div className="pt-2">
-            {isCurrent && isPaidActive ? (
-              <Badge variant="success" className="w-full justify-center py-2">
-                Подписка активна
-              </Badge>
-            ) : (
-              <div className="space-y-3">
-                {disabledReason ? (
-                  <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                    {disabledReason}
-                  </p>
-                ) : (
-                  <div
-                    id={`recurring-consent-${planId}`}
-                    className={`rounded-lg border p-3 transition-colors ${
-                      consentError ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"
-                    }`}
-                  >
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={consent ?? false}
-                        onChange={(e) => onConsentChange?.(e.target.checked)}
-                        className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span className="text-xs leading-relaxed text-gray-700">
-                        Согласен на автоматические списания по{" "}
-                        <a
-                          href={LEGAL_OFFER_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-indigo-600 hover:underline"
-                        >
-                          условиям оферты
-                        </a>
-                        . {chargeNote} Следующее списание — в дату окончания периода (около 06:00
-                        МСК), отменить можно в один клик на этой странице.
-                      </span>
-                    </label>
-                    {consentError && (
-                      <p role="alert" className="mt-2 pl-8 text-xs font-medium text-amber-800">
-                        Отметьте согласие, чтобы перейти к оплате
-                      </p>
-                    )}
-                  </div>
-                )}
-                <Button
-                  size="lg"
-                  className="w-full"
-                  onClick={onSubscribe}
-                  disabled={disabled || subscribing !== null}
-                >
-                  {subscribing === planId
-                    ? "Перенаправляем..."
-                    : planId === "PRO"
-                      ? price.compareAt
-                        ? `Оформить PRO за ${formatRub(price.main)}`
-                        : "Оформить PRO"
-                      : "Оформить «Сеть»"}
-                </Button>
-              </div>
-            )}
-          </div>
         )}
       </div>
-    </Card>
+      <Button
+        size="lg"
+        variant={secondary ? "outline" : undefined}
+        className="w-full"
+        onClick={onSubscribe}
+        disabled={subscribing !== null}
+      >
+        {subscribing === planId ? "Перенаправляем..." : label}
+      </Button>
+    </div>
   );
 }

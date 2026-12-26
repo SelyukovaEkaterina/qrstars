@@ -80,6 +80,7 @@ import {
 } from "@/lib/qr-engine";
 import QRMockupDialog from "@/components/dashboard/QRMockupDialog";
 import QRAnimationPanel from "@/components/dashboard/QRAnimationPanel";
+import { Qr3dTeaser } from "@/components/dashboard/Qr3dSample";
 import QR3DPrintPanel from "@/components/dashboard/QR3DPrintPanel";
 import { TEMPLATES_CHANGED_EVENT } from "@/components/dashboard/GeneratorStyleImporter";
 
@@ -1211,6 +1212,8 @@ export default function QRTemplateEditor({
               <Shuffle size={16} />
               {randomizing ? "Подбираем читаемый вариант…" : "Случайный дизайн"}
             </button>
+
+            <Qr3dTeaser place="editor" code={contentSource === "dynamic" ? selectedQr?.code : undefined} />
 
             <Section title="Цвет" icon={<span className="h-3.5 w-3.5 rounded-full" style={{ background: cfg.gradient ? `linear-gradient(135deg, ${cfg.grad1}, ${cfg.grad2})` : cfg.fg }} />} defaultOpen>
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">

@@ -12,6 +12,7 @@ import {
   type QRTemplatePreset,
 } from "@/lib/qr-code-templates";
 import QRTemplateEditor from "@/components/dashboard/QRTemplateEditor";
+import { Qr3dTeaser } from "@/components/dashboard/Qr3dSample";
 import { ART_PRESET_CATEGORIES, type ArtPresetCategory } from "@/lib/qr-engine";
 import { Loader2, Plus, Pencil, Trash2, X } from "lucide-react";
 
@@ -242,6 +243,8 @@ export default function TemplatesPageContent({ mode }: { mode: TemplatesMode }) 
                 Создайте свой шаблон или выберите готовый стиль. В предпросмотре можно выбрать свой
                 QR-код и сразу скачать PNG — стиль можно сохранить и привязать к коду.
               </p>
+
+              <Qr3dTeaser place="templates" className="mb-6" />
 
               <h3 className="text-sm font-semibold text-gray-700 mb-3">Мои шаблоны</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">

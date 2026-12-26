@@ -53,10 +53,13 @@ export default function DashboardChrome({
   children,
   plan = "FREE",
   hasOrphanQrs = false,
+  showCrossPromo = false,
 }: {
   children: React.ReactNode;
   plan?: PlanId;
   hasOrphanQrs?: boolean;
+  /** Баннер соседнего сервиса UXCheck: новичкам (первые 30 дней) не показываем. */
+  showCrossPromo?: boolean;
 }) {
   const pathname = usePathname();
   const [menuOpen, setOpen] = useState(false);
@@ -212,7 +215,7 @@ export default function DashboardChrome({
       </div>
 
       <div className="dash-main flex-1 min-w-0">
-        <UxCheckPromoBanner />
+        {showCrossPromo && <UxCheckPromoBanner />}
         {children}
       </div>
     </div>
