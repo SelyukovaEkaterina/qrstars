@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSyncPropState } from "@/lib/sync-prop-state";
+import { resizeImageFile } from "@/lib/client-image";
 import { pluralize } from "@/lib/utils";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
@@ -94,6 +95,7 @@ export default function MenuEditor({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadingImageIndex, setUploadingImageIndex] = useState<number | null>(null);
+  const [imageError, setImageError] = useState<{ index: number; text: string } | null>(null);
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set());
   const [showPreview, setShowPreview] = useState(false);
   const [iikoPreviewMenu, setIikoPreviewMenu] = useState<MenuData | null>(null);
@@ -179,17 +181,17 @@ export default function MenuEditor({
   const handleImageUpload = async (index: number, file: File) => {
     if (!isPro) return;
     setUploadingImageIndex(index);
+    setImageError(null);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", await resizeImageFile(file, 1200));
       fd.append("qrId", "menu-item");
       const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (res.ok) {
-        updateItem(index, "imageUrl", data.logoUrl || data.url || data.fileUrl);
-      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Не удалось загрузить фото, попробуйте ещё раз");
+      updateItem(index, "imageUrl", data.logoUrl);
     } catch (e) {
-      console.error(e);
+      setImageError({ index, text: e instanceof Error ? e.message : "Не удалось загрузить фото" });
     } finally {
       setUploadingImageIndex(null);
     }
@@ -676,13 +678,16 @@ export default function MenuEditor({
                                 )}
                                 <input
                                   type="file"
-                                  accept="image/png,image/jpeg,image/webp"
+                                  accept="image/*"
                                   className="hidden"
                                   onChange={(e) => { const file = e.target.files?.[0]; if (file) handleImageUpload(index, file); e.target.value = ""; }}
                                 />
                               </label>
                             )}
                           </div>
+                          {imageError?.index === index && (
+                            <p role="alert" className="w-28 text-[11px] leading-tight text-red-600 text-center">{imageError.text}</p>
+                          )}
                           {!isPro && !item.imageUrl && (
                             <Link href="/dashboard/subscription" className="text-[10px] font-medium text-indigo-600 hover:text-indigo-800 text-center leading-tight">
                               Подключить PRO →

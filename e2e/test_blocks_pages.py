@@ -140,3 +140,25 @@ def test_foreign_form_is_dropped(base_url):
 
 def test_page_poll_results_unknown(base_url):
     assert req_lib.get(f"{base_url}/api/page-polls/nope").status_code == 404
+
+
+def test_photos_and_days_without_items(base_url):
+    session, est_id = _new_user(base_url, "blocks-photos")
+    page, blocks = _create_page(
+        session,
+        base_url,
+        est_id,
+        [
+            {"type": "photos", "items": [{"url": "/storage/files/u/a.jpg", "caption": "Афиша клуба"}, {"url": "javascript:alert(1)"}]},
+            {"type": "schedule", "title": "Встречи", "days": [{"label": "Клуб в 16:00", "date": "2027-01-03", "items": []}]},
+        ],
+    )
+    assert blocks[0]["items"] == [{"url": "/storage/files/u/a.jpg", "caption": "Афиша клуба"}]
+    qr = session.post(
+        f"{base_url}/api/qrcodes",
+        json={"establishmentId": est_id, "mode": "CUSTOM_SECTION", "customSectionId": page["id"], "label": "Клуб"},
+    )
+    assert qr.status_code in (200, 201), qr.text
+    html = req_lib.get(f"{base_url}/q/{qr.json()['qrcode']['code']}").text
+    assert "3 января, воскресенье" in html
+    assert 'src="/storage/files/u/a.jpg"' in html

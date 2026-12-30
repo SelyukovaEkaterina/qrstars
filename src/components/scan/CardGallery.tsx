@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { CardGalleryItem } from "@/lib/business-card";
 
@@ -70,7 +71,8 @@ export default function CardGallery({
         ))}
       </div>
 
-      {current && (
+      {/* Портал: внутри карточки с backdrop-filter `fixed` считался бы от карточки, а не от экрана. */}
+      {current && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -130,7 +132,8 @@ export default function CardGallery({
             )}
           </div>
           <p className="min-h-12 px-6 py-4 text-center text-sm text-white/85">{current.caption ?? ""}</p>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

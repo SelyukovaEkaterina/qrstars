@@ -13,7 +13,7 @@ import { toSafeHttpUrl } from "./platform-url-input";
 export const BLOCKS_PAGE_TYPE = "BLOCKS" as const;
 
 /** Типы блоков хранятся в БД — не переименовывать, новые — в конец. */
-export const PAGE_BLOCK_TYPES = ["text", "schedule", "people", "faq", "buttons", "place", "poll", "form"] as const;
+export const PAGE_BLOCK_TYPES = ["text", "schedule", "people", "faq", "buttons", "place", "poll", "form", "photos"] as const;
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
 export const PAGE_BLOCK_LIMITS = {
@@ -26,6 +26,7 @@ export const PAGE_BLOCK_LIMITS = {
   faq: 40,
   buttons: 10,
   pollOptions: 12,
+  photos: 12,
   short: 200,
   long: 1000,
 } as const;
@@ -65,6 +66,11 @@ export interface ButtonItem {
   url: string;
 }
 
+export interface PhotoItem {
+  url: string;
+  caption: string;
+}
+
 interface BlockBase {
   id: string;
   title: string;
@@ -87,7 +93,8 @@ export type PageBlock =
       /** Форма-хранилище голосов (создаёт сервер). Пусто — ещё не сохранено. */
       formId: string;
     })
-  | (BlockBase & { type: "form"; formId: string });
+  | (BlockBase & { type: "form"; formId: string })
+  | (BlockBase & { type: "photos"; items: PhotoItem[] });
 
 export interface PageBlocksDoc {
   v: 1;
@@ -103,6 +110,7 @@ export const PAGE_BLOCK_META: Record<PageBlockType, { label: string; emoji: stri
   place: { label: "Место", emoji: "📍", hint: "Адрес и кнопка «Открыть в картах»" },
   poll: { label: "Голосование", emoji: "🗳️", hint: "Вопрос и варианты, итоги гостям" },
   form: { label: "Форма", emoji: "📋", hint: "Анкета или регистрация проекта" },
+  photos: { label: "Фото", emoji: "🖼️", hint: "Афиша, интерьер, фото с встреч" },
 };
 
 // ── Разбор и нормализация ───────────────────────────────────────────────────
@@ -131,7 +139,7 @@ function normalizeDate(v: unknown): string {
   return Number.isNaN(Date.parse(`${s}T00:00:00Z`)) ? "" : s;
 }
 
-/** Фото людей — только наши загрузки (`/storage/…`) или http(s). */
+/** Фото — только наши загрузки (`/storage/…`) или http(s). */
 function safeImageUrl(v: unknown): string {
   const s = typeof v === "string" ? v.trim() : "";
   if (/^\/storage\/[\w./%-]+$/.test(s) && !s.includes("..")) return s;
@@ -240,6 +248,15 @@ function normalizeBlock(raw: unknown): PageBlock | null {
     }
     case "form":
       return { id, type, title, formId: typeof o.formId === "string" && ID_RE.test(o.formId) ? o.formId : "" };
+    case "photos": {
+      const items = arr(o.items, L.photos)
+        .map((it) => {
+          const i = obj(it);
+          return { url: safeImageUrl(i.url), caption: oneLine(i.caption, L.short) };
+        })
+        .filter((i) => i.url);
+      return { id, type, title, items };
+    }
   }
 }
 
@@ -263,16 +280,35 @@ export function serializePageBlocks(doc: PageBlocksDoc): string {
   return JSON.stringify({ v: 1, blocks: doc.blocks });
 }
 
+/**
+ * Показывать ли день гостю. Владельцы пишут событие прямо в название дня («Клуб в 16:00») и ставят
+ * дату, не добавляя пунктов: такой день тоже показываем. Не считаем только пустую заготовку «День 2».
+ */
+export function scheduleDayHasContent(d: ScheduleDay): boolean {
+  return d.items.length > 0 || !!d.date || (!!d.label && !/^День \d+$/.test(d.label));
+}
+
+const MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const WEEKDAYS_RU = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
+
+/** «2027-01-03» → «3 января, воскресенье» (без часового пояса: одинаково на сервере и в браузере). */
+export function formatScheduleDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  if (!date || Number.isNaN(d.getTime())) return "";
+  return `${d.getUTCDate()} ${MONTHS_RU[d.getUTCMonth()]}, ${WEEKDAYS_RU[d.getUTCDay()]}`;
+}
+
 /** Есть ли что показать гостю (пустые блоки не рисуются). */
 export function blockHasContent(b: PageBlock): boolean {
   switch (b.type) {
     case "text":
       return !!b.text;
     case "schedule":
-      return b.days.some((d) => d.items.length > 0);
+      return b.days.some(scheduleDayHasContent);
     case "people":
     case "faq":
     case "buttons":
+    case "photos":
       return b.items.length > 0;
     case "place":
       return !!(b.address || b.mapUrl);
@@ -383,6 +419,8 @@ export function emptyBlock(type: PageBlockType): PageBlock {
       return { id, type, title: "", question: "", options: ["", ""], multiple: false, showResults: true, formId: "" };
     case "form":
       return { id, type, title: "", formId: "" };
+    case "photos":
+      return { id, type, title: "", items: [] };
   }
 }
 

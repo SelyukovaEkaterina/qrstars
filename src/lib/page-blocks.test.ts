@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   blockHasContent,
   currentScheduleIndex,
+  formatScheduleDate,
   pageBlocksProblem,
   pageTemplateDoc,
   parsePageBlocks,
@@ -54,6 +55,26 @@ describe("page blocks", () => {
     assert.ok(b.type === "schedule");
     assert.deepEqual(b.days[0].items, [{ start: "09:30", end: "", title: "Кофе", speaker: "", note: "" }]);
     assert.equal(b.days[0].date, "2027-03-15");
+  });
+
+  it("shows schedule days that have only a name or a date", () => {
+    const sched = (days: unknown[]) => parsePageBlocks({ blocks: [{ type: "schedule", days }] }).blocks[0];
+    assert.equal(blockHasContent(sched([{ label: "Клуб в 16:00", date: "2027-01-03", items: [] }])), true);
+    assert.equal(blockHasContent(sched([{ label: "", date: "2027-01-03" }])), true);
+    assert.equal(blockHasContent(sched([{ label: "Клуб" }])), true);
+    assert.equal(blockHasContent(sched([{ label: "" }, { label: "День 2" }])), false);
+    assert.equal(formatScheduleDate("2027-01-03"), "3 января, воскресенье");
+    assert.equal(formatScheduleDate(""), "");
+  });
+
+  it("photos keep only safe urls", () => {
+    const b = parsePageBlocks({
+      blocks: [{ type: "photos", items: [{ url: "/storage/files/u/a.jpg", caption: " Афиша " }, { url: "javascript:alert(1)" }, { url: "/storage/../x" }] }],
+    }).blocks[0];
+    assert.ok(b.type === "photos");
+    assert.deepEqual(b.items, [{ url: "/storage/files/u/a.jpg", caption: "Афиша" }]);
+    assert.equal(blockHasContent(b), true);
+    assert.equal(blockHasContent(parsePageBlocks({ blocks: [{ type: "photos", items: [] }] }).blocks[0]), false);
   });
 
   it("polls need a question, two options and a server form", () => {

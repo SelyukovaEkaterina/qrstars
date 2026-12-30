@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { resizeImageFile } from "@/lib/client-image";
 import { useSyncPropState } from "@/lib/sync-prop-state";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
@@ -109,25 +110,6 @@ const AVATAR_MAX_PX = 512;
 const GALLERY_MAX_PX = 1600;
 
 /** Фото с телефона весит мегабайты — ужимаем до maxPx JPEG перед загрузкой. */
-async function resizeImage(file: File, maxPx = AVATAR_MAX_PX): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxPx / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Не удалось обработать фото");
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("Не удалось обработать фото"))),
-      "image/jpeg",
-      0.85,
-    ),
-  );
-}
-
 const textareaClass =
   "w-full px-3 py-2 border border-gray-300 rounded-lg text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500";
 
@@ -247,9 +229,9 @@ export default function BusinessCardConstructor({
     }
     setUploadingAvatar(true);
     try {
-      const blob = await resizeImage(file);
+      const photo = await resizeImageFile(file, AVATAR_MAX_PX, "avatar.jpg");
       const formData = new FormData();
-      formData.append("file", new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+      formData.append("file", photo);
       formData.append("title", "Фото для визитки");
       const res = await fetch("/api/file-assets/upload", { method: "POST", body: formData });
       const data = await res.json();
@@ -275,9 +257,9 @@ export default function BusinessCardConstructor({
     const failed: string[] = [];
     for (const file of batch) {
       try {
-        const blob = await resizeImage(file, GALLERY_MAX_PX);
+        const photo = await resizeImageFile(file, GALLERY_MAX_PX, "work.jpg");
         const formData = new FormData();
-        formData.append("file", new File([blob], "work.jpg", { type: "image/jpeg" }));
+        formData.append("file", photo);
         formData.append("title", "Фото работ для визитки");
         const res = await fetch("/api/file-assets/upload", { method: "POST", body: formData });
         const data = await res.json();

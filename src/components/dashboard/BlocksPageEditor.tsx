@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ClipboardPaste, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import { resizeImageFile } from "@/lib/client-image";
 import {
   PAGE_BLOCK_LIMITS,
   PAGE_BLOCK_META,
@@ -13,10 +14,12 @@ import {
   parsePageBlocks,
   parsePeopleText,
   parseScheduleText,
+  scheduleDayHasContent,
   serializePageBlocks,
   type PageBlock,
   type PageBlockType,
   type PersonItem,
+  type PhotoItem,
   type ScheduleDay,
   type ScheduleItem,
 } from "@/lib/page-blocks";
@@ -57,11 +60,12 @@ function blockSummary(b: PageBlock): string {
       return b.text ? b.text.slice(0, 60) : "пусто";
     case "schedule": {
       const n = b.days.reduce((s, d) => s + d.items.length, 0);
-      return n ? `${n} пункт${n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов"}${b.days.length > 1 ? ` · ${b.days.length} дн.` : ""}` : "пусто";
+      return n ? `${n} пункт${n % 10 === 1 && n % 100 !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "а" : "ов"}${b.days.length > 1 ? ` · ${b.days.length} дн.` : ""}` : b.days.some(scheduleDayHasContent) ? "только даты, без пунктов" : "пусто";
     }
     case "people":
     case "faq":
     case "buttons":
+    case "photos":
       return b.items.length ? `${b.items.length} шт.` : "пусто";
     case "place":
       return b.address || "адрес не указан";
@@ -325,6 +329,8 @@ function BlockEditor({
       return <ScheduleEditor block={b} onChange={onChange} />;
     case "people":
       return <PeopleEditor block={b} onChange={onChange} />;
+    case "photos":
+      return <PhotosEditor block={b} onChange={onChange} />;
     case "faq":
       return (
         <div className="space-y-2">
@@ -448,6 +454,14 @@ function ScheduleEditor({ block: b, onChange }: { block: ScheduleBlock; onChange
       </div>
       <p className="text-[11px] text-gray-500 -mt-1">С датой в этот день гости увидят, какой пункт идёт сейчас.</p>
 
+      {day.items.length === 0 && (
+        <p className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-2 text-xs text-amber-900">
+          {scheduleDayHasContent(day)
+            ? "Пунктов пока нет: гости увидят только название и дату. Чтобы показать время и что будет, нажмите «Пункт»."
+            : "Гости не увидят этот день, пока вы не добавите дату или хотя бы один пункт."}
+        </p>
+      )}
+
       <div className="space-y-1.5">
         {day.items.map((it, i) => (
           <RowShell key={i} onRemove={() => setDay({ items: day.items.filter((_, j) => j !== i) })}>
@@ -494,25 +508,24 @@ function ScheduleEditor({ block: b, onChange }: { block: ScheduleBlock; onChange
 
 type PeopleBlock = Extract<PageBlock, { type: "people" }>;
 
-async function resizeImage(file: File, maxPx = 512): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxPx / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Не удалось обработать фото");
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Не удалось обработать фото"))), "image/jpeg", 0.85),
-  );
+/** Ужимает фото в браузере и загружает в хранилище, возвращает адрес. */
+async function uploadPagePhoto(file: File, maxPx: number): Promise<string> {
+  const fd = new FormData();
+  fd.append("file", await resizeImageFile(file, maxPx));
+  fd.append("title", "Фото для страницы");
+  const res = await fetch("/api/file-assets/upload", { method: "POST", body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Не удалось загрузить фото");
+  return data.fileAsset.fileUrl;
 }
 
 function PeopleEditor({ block: b, onChange }: { block: PeopleBlock; onChange: (b: PageBlock) => void }) {
   const [uploading, setUploading] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const setItem = (i: number, patch: Partial<PersonItem>) => onChange({ ...b, items: b.items.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+  // Пока фото грузится, владелец печатает дальше: берём свежий блок, а не тот, что был при выборе файла.
+  const latest = useRef(b);
+  latest.current = b;
+  const setItem = (i: number, patch: Partial<PersonItem>) => onChange({ ...latest.current, items: latest.current.items.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const blank: PersonItem = { name: "", role: "", about: "", photoUrl: "", link: "" };
 
   const upload = async (i: number, file: File | undefined) => {
@@ -524,13 +537,7 @@ function PeopleEditor({ block: b, onChange }: { block: PeopleBlock; onChange: (b
     setError("");
     setUploading(i);
     try {
-      const fd = new FormData();
-      fd.append("file", new File([await resizeImage(file)], "photo.jpg", { type: "image/jpeg" }));
-      fd.append("title", "Фото для страницы");
-      const res = await fetch("/api/file-assets/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Не удалось загрузить фото");
-      setItem(i, { photoUrl: data.fileAsset.fileUrl });
+      setItem(i, { photoUrl: await uploadPagePhoto(file, 512) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось загрузить фото");
     } finally {
@@ -580,6 +587,84 @@ function PeopleEditor({ block: b, onChange }: { block: PeopleBlock; onChange: (b
           onAdd={(text) => onChange({ ...b, items: [...b.items, ...parsePeopleText(text)].slice(0, PAGE_BLOCK_LIMITS.people) })}
         />
       </div>
+    </div>
+  );
+}
+
+type PhotosBlock = Extract<PageBlock, { type: "photos" }>;
+
+function PhotosEditor({ block: b, onChange }: { block: PhotosBlock; onChange: (b: PageBlock) => void }) {
+  const [left, setLeft] = useState(0);
+  const [error, setError] = useState("");
+  const latest = useRef(b);
+  latest.current = b;
+  const setItems = (fn: (items: PhotoItem[]) => PhotoItem[]) => {
+    const next = { ...latest.current, items: fn(latest.current.items) };
+    latest.current = next;
+    onChange(next);
+  };
+  const room = PAGE_BLOCK_LIMITS.photos - b.items.length;
+
+  const upload = async (files: File[]) => {
+    if (!files.length) return;
+    const batch = files.slice(0, room);
+    const failed: string[] = [];
+    setError("");
+    setLeft(batch.length);
+    for (const file of batch) {
+      try {
+        const url = await uploadPagePhoto(file, 1600);
+        setItems((items) => [...items, { url, caption: "" }]);
+      } catch (e) {
+        failed.push(`${file.name}: ${e instanceof Error ? e.message : "не удалось загрузить"}`);
+      }
+      setLeft((n) => n - 1);
+    }
+    if (files.length > batch.length) failed.push(`В блоке не больше ${PAGE_BLOCK_LIMITS.photos} фото, лишние не добавлены`);
+    setLeft(0);
+    setError(failed.join(". "));
+  };
+
+  return (
+    <div className="space-y-2">
+      {b.items.map((p, i) => (
+        <RowShell key={`${p.url}-${i}`} onRemove={() => setItems((items) => items.filter((_, j) => j !== i))}>
+          <div className="flex gap-2 items-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.url} alt="" className="w-16 h-16 shrink-0 rounded-lg object-cover" />
+            <input
+              className={smallInput}
+              value={p.caption}
+              maxLength={PAGE_BLOCK_LIMITS.short}
+              placeholder="Подпись (необязательно)"
+              onChange={(e) => setItems((items) => items.map((x, j) => (j === i ? { ...x, caption: e.target.value } : x)))}
+            />
+            <IconBtn label="Выше" disabled={i === 0} onClick={() => setItems((items) => items.map((x, j) => (j === i - 1 ? items[i] : j === i ? items[i - 1] : x)))}>
+              <ArrowUp className="w-4 h-4" />
+            </IconBtn>
+          </div>
+        </RowShell>
+      ))}
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      {room > 0 && (
+        <label className={`flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 py-3 text-sm font-medium text-gray-600 ${left ? "opacity-60" : "cursor-pointer hover:border-indigo-300 hover:text-indigo-700"}`}>
+          <ImagePlus className="w-4 h-4" />
+          {left ? `Загружаем… осталось ${left}` : "Загрузить фото"}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            disabled={left > 0}
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              void upload(files);
+            }}
+          />
+        </label>
+      )}
+      <p className="text-[11px] text-gray-500">Одно фото показываем целиком, несколько — сеткой с просмотром на весь экран.</p>
     </div>
   );
 }

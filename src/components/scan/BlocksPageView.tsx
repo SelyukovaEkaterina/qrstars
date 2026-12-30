@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ExternalLink, MapPin } from "lucide-react";
+import CardGallery from "@/components/scan/CardGallery";
 import FormView, { type FormViewData } from "@/components/scan/FormView";
 import {
   accentTextStyle,
@@ -17,7 +18,9 @@ import { useBrandThemeScan, type BrandThemeScanProps } from "@/components/scan/b
 import {
   blockHasContent,
   currentScheduleIndex,
+  formatScheduleDate,
   parsePageBlocks,
+  scheduleDayHasContent,
   type PageBlock,
   type ScheduleDay,
 } from "@/lib/page-blocks";
@@ -229,11 +232,29 @@ function BlockBody({
         </div>
       );
     }
+    case "photos": {
+      // Одно фото — целиком (афиша, расписание картинкой), несколько — сеткой с просмотром.
+      if (b.items.length === 1) {
+        const p = b.items[0];
+        return (
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.url} alt={p.caption || b.title} className="w-full rounded-xl" loading="lazy" />
+            {p.caption && (
+              <figcaption className="mt-2 text-sm" style={{ color: mutedColor(bg) }}>
+                {p.caption}
+              </figcaption>
+            )}
+          </figure>
+        );
+      }
+      return <CardGallery items={b.items} columns={b.items.length === 2 || b.items.length === 4 ? 2 : 3} alt={b.title || "Фото"} />;
+    }
   }
 }
 
 function Schedule({ days, bg }: { days: ScheduleDay[]; bg: boolean }) {
-  const filled = days.filter((d) => d.items.length > 0);
+  const filled = days.filter(scheduleDayHasContent);
   const [active, setActive] = useState(0);
   // «Сейчас идёт» считаем только на клиенте: на сервере другое время и часовой пояс.
   const [now, setNow] = useState<Date | null>(null);
@@ -252,6 +273,28 @@ function Schedule({ days, bg }: { days: ScheduleDay[]; bg: boolean }) {
   const day = filled[Math.min(active, filled.length - 1)];
   if (!day) return null;
   const current = now ? currentScheduleIndex(day, now) : -1;
+
+  // Пунктов нет ни в одном дне — это список встреч: показываем все сразу, без вкладок.
+  if (filled.every((d) => d.items.length === 0)) {
+    return (
+      <ul className="space-y-1.5">
+        {filled.map((d, i) => (
+          <li key={i} className="rounded-xl px-3 py-2.5" style={rowSurfaceStyle(bg)}>
+            {d.label && (
+              <div className="font-medium text-sm" style={{ color: headingColor(bg) }}>
+                {d.label}
+              </div>
+            )}
+            {d.date && (
+              <div className="text-sm" style={d.label ? { color: mutedColor(bg) } : { color: headingColor(bg) }}>
+                {formatScheduleDate(d.date)}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   return (
     <div>
@@ -275,6 +318,11 @@ function Schedule({ days, bg }: { days: ScheduleDay[]; bg: boolean }) {
             </button>
           ))}
         </div>
+      )}
+      {day.items.length === 0 && (
+        <p className="text-sm px-1" style={{ color: mutedColor(bg) }}>
+          {formatScheduleDate(day.date) || day.label}
+        </p>
       )}
       <ol className="space-y-1.5">
         {day.items.map((it, i) => {
