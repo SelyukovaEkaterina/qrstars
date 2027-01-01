@@ -12,12 +12,3 @@ export function maskEmail(email: string): string {
   if (at <= 0) return "***";
   return `${email[0]}***${email.slice(at)}`;
 }
-
-/** Сколько миллисекунд подарочной подписки осталось — переносится в оплаченный период. */
-export function giftRemainingMs(
-  sub: { giftReason: string | null; currentPeriodEnd: Date | null } | null | undefined,
-  now = new Date()
-): number {
-  if (!sub?.giftReason || !sub.currentPeriodEnd) return 0;
-  return Math.max(0, sub.currentPeriodEnd.getTime() - now.getTime());
-}

@@ -144,7 +144,7 @@ export default function SetupProOffer({
             </span>
             <span className="text-sm text-gray-600">в год, {PLAN_PRICING.PRO.yearlyNote}</span>
           </p>
-          <p className="mt-0.5 text-xs text-gray-500">Автопродление раз в год, отключается в кабинете в один клик.</p>
+          <p className="mt-0.5 text-xs text-gray-500">Разовая оплата за год. Автопродление — только если включите сами.</p>
 
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             <Link

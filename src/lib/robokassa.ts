@@ -192,6 +192,8 @@ export interface PaymentUrlParams {
   plan: PlanId;
   billing: BillingPeriod;
   userId: string;
+  /** Человек включил автопродление. Без него карта для списаний не привязывается. */
+  recurring: boolean;
 }
 
 /** Куда вернуть браузер после оплаты. Кабинетный SuccessURL сейчас ведёт на qrstars.ru. */
@@ -236,7 +238,7 @@ export function buildPaymentRequest(params: PaymentUrlParams): RobokassaPaymentR
     Encoding: "utf-8",
   };
 
-  if (process.env.ROBOKASSA_RECURRING !== "false") {
+  if (params.recurring && process.env.ROBOKASSA_RECURRING !== "false") {
     fields.Recurring = "true";
   }
 

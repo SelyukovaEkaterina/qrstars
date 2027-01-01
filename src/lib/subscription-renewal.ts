@@ -10,6 +10,7 @@ import {
 import { countUserEstablishments } from "@/lib/subscription-utils";
 import { createRecurringPayment } from "@/lib/robokassa";
 import {
+  sendManualRenewalReminderEmail,
   sendRenewalFailedEmail,
   sendRenewalNoticeEmail,
   sendPriceChangeNoticeEmail,
@@ -30,12 +31,19 @@ import {
   TARIFF_CHANGE_MESSAGE_KEY,
 } from "@/lib/tariff-change-notice";
 
+import {
+  MANUAL_RENEWAL_REMINDER_DAYS,
+  manualRenewalReminderDue,
+} from "@/lib/subscription-manual-renewal";
+
 const MAX_RENEWAL_ATTEMPTS = 3;
 const NOTICE_DAYS_BEFORE = 3;
 const MS_DAY = 24 * 60 * 60 * 1000;
 
 export interface RenewalBatchResult {
   noticesSent: number;
+  /** Письма «тариф заканчивается» тем, у кого автопродления нет. */
+  manualRemindersSent: number;
   priceChangeNoticesSent: number;
   platformTariffEmailsSent: number;
   trialEndingEmailsSent: number;
@@ -49,6 +57,7 @@ export interface RenewalBatchResult {
 export async function runSubscriptionRenewalBatch(): Promise<RenewalBatchResult> {
   const result: RenewalBatchResult = {
     noticesSent: 0,
+    manualRemindersSent: 0,
     priceChangeNoticesSent: 0,
     platformTariffEmailsSent: 0,
     trialEndingEmailsSent: 0,
@@ -91,6 +100,8 @@ export async function runSubscriptionRenewalBatch(): Promise<RenewalBatchResult>
   }
 
   await sendTrialEndingNotices(now, result);
+
+  await sendManualRenewalReminders(now, result);
 
   await sendPlatformTariffChangeEmails(now, result);
 
@@ -326,6 +337,53 @@ async function sendTrialEndingNotices(now: Date, result: RenewalBatchResult) {
       data: { renewalNoticeSentAt: now },
     });
     result.trialEndingEmailsSent++;
+  }
+}
+
+/**
+ * Подписка без автопродления закончится сама — предупреждаем и даём оплатить вручную.
+ * `renewalNoticeSentAt` хранит дату последнего письма: у таких подписок списаний нет,
+ * поле свободно.
+ */
+async function sendManualRenewalReminders(now: Date, result: RenewalBatchResult) {
+  const subs = await prisma.subscription.findMany({
+    where: {
+      status: "ACTIVE",
+      plan: { in: ["PRO", "NETWORK"] },
+      isTrial: false,
+      giftReason: null,
+      currentPeriodEnd: {
+        gt: now,
+        lte: new Date(now.getTime() + Math.max(...MANUAL_RENEWAL_REMINDER_DAYS) * MS_DAY),
+      },
+      OR: [{ cancelAtPeriodEnd: true }, { parentInvoiceId: null }],
+    },
+    include: { user: { select: { email: true } } },
+  });
+
+  for (const sub of subs) {
+    if (!sub.currentPeriodEnd || !sub.user.email) continue;
+    if (!manualRenewalReminderDue(sub, sub.renewalNoticeSentAt, now)) continue;
+    const plan = sub.plan as "PRO" | "NETWORK";
+
+    try {
+      await sendManualRenewalReminderEmail({
+        to: sub.user.email,
+        endsAt: sub.currentPeriodEnd,
+        planLabel: formatPlanLabel(plan),
+        // Продлить можно только на год, даже если прежняя подписка была помесячной.
+        amount: calcSubscriptionAmount(plan, "yearly", await countUserEstablishments(sub.userId)),
+      });
+    } catch (err) {
+      console.error("sendManualRenewalReminderEmail:", err);
+      continue;
+    }
+
+    await prisma.subscription.update({
+      where: { id: sub.id },
+      data: { renewalNoticeSentAt: now },
+    });
+    result.manualRemindersSent++;
   }
 }
 

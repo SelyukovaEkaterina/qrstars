@@ -20,7 +20,7 @@ import { normalizeInviteEmail } from "@/lib/establishment-access";
 import { REFERRAL_BONUS_DAYS } from "@/lib/referral-shared";
 
 export { REFERRAL_BONUS_DAYS };
-export { maskEmail, giftRemainingMs } from "@/lib/referral-shared";
+export { maskEmail } from "@/lib/referral-shared";
 export const REFERRAL_GIFT_REASON = "referral";
 
 const MS_DAY = 24 * 60 * 60 * 1000;

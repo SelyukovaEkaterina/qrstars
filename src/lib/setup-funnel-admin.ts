@@ -74,8 +74,9 @@ export interface MonetizationReport {
   upgradeClicks: { from: string; text: string; users: number }[];
   paywalls: { feature: string; users: number }[];
   limitHits: { limit: string; users: number }[];
-  /** Нажали «Оплатить» без галочки автосписаний и так и не создали счёт. */
-  checkoutWithoutConsent: number;
+  /** Из оплативших включили автопродление (с 2027-01-01 оно по желанию, раньше было у всех). */
+  paidWithAutoRenew: number;
+  paidUsers: number;
 }
 
 const RETURN_AFTER_MS = 24 * 3_600_000;
@@ -117,7 +118,7 @@ async function getMonetizationReport(
           }),
           prisma.paymentOrder.findMany({
             where: { userId: { in: cohortIds }, kind: "INITIAL" },
-            select: { userId: true, status: true },
+            select: { userId: true, status: true, consentLogId: true },
           }),
           prisma.qRCode.findMany({
             where: { userId: { in: cohortIds }, scansCount: { gte: 3 } },
@@ -130,7 +131,6 @@ async function getMonetizationReport(
   const viewedPlans = new Set<string>();
   const clickedUpgrade = new Set<string>();
   const clickedPay = new Set<string>();
-  const clickedPayNoConsent = new Set<string>();
   const sections = new Map<string, Set<string>>();
   const upgradeClicks = new Map<string, Set<string>>();
   const paywalls = new Map<string, Set<string>>();
@@ -154,8 +154,6 @@ async function getMonetizationReport(
       addToSetMap(paywalls, propString(ev.props, "feature") ?? "?", ev.userId);
     } else if (ev.event === "dash.checkout_clicked") {
       clickedPay.add(ev.userId);
-      const consent = (ev.props as Record<string, unknown> | null)?.consent;
-      if (consent === false) clickedPayNoConsent.add(ev.userId);
     } else if (ev.event === PLAN_LIMIT_HIT_EVENT) {
       addToSetMap(limitHits, propString(ev.props, "limit") ?? "?", ev.userId);
     }
@@ -192,7 +190,10 @@ async function getMonetizationReport(
       .slice(0, 20),
     paywalls: setMapRows(paywalls, "feature"),
     limitHits: setMapRows(limitHits, "limit"),
-    checkoutWithoutConsent: [...clickedPayNoConsent].filter((id) => !orderUsers.has(id)).length,
+    paidUsers: paidUsers.size,
+    paidWithAutoRenew: new Set(
+      orders.filter((o) => o.status === "PAID" && o.consentLogId).map((o) => o.userId)
+    ).size,
   };
 }
 

@@ -75,6 +75,7 @@ describe("buildPaymentRequest", () => {
       plan: "PRO",
       billing: "yearly",
       userId: "user",
+      recurring: true,
     });
 
     assert.equal(fields.SuccessUrl2, "https://app.qrstars.ru/api/payments/robokassa/success");
@@ -87,5 +88,22 @@ describe("buildPaymentRequest", () => {
         `demo:990.00:20:${fields.Receipt}:${fields.SuccessUrl2}:GET:${fields.FailUrl2}:GET:password_1`
       )
     );
+  });
+
+  it("asks for recurring only when the buyer turned on auto-renewal", () => {
+    process.env.ROBOKASSA_MERCHANT_LOGIN = "demo";
+    process.env.ROBOKASSA_PASSWORD_1 = "password_1";
+    delete process.env.ROBOKASSA_RECURRING;
+    const params = {
+      invId: 21,
+      amount: 990,
+      description: "QrStars PRO",
+      plan: "PRO",
+      billing: "yearly",
+      userId: "user",
+    } as const;
+
+    assert.equal(buildPaymentRequest({ ...params, recurring: true }).fields.Recurring, "true");
+    assert.equal("Recurring" in buildPaymentRequest({ ...params, recurring: false }).fields, false);
   });
 });

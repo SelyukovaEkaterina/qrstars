@@ -518,7 +518,7 @@ function proOfferPromoCard(params: {
 
 function proOfferTermsFooter(code: string, price: string, list: string): string {
   return `<p style="margin:18px 0 0;font-size:13px;color:#6b7280;">
-    Прозрачные условия: первый год по коду <strong>${code}</strong> стоит ${price}. Со следующего года списание идёт по обычной цене (${list} в год). Отключить автопродление можно в кабинете в любой момент до даты списания.
+    Прозрачные условия: первый год по коду <strong>${code}</strong> стоит ${price}. Со следующего года действует обычная цена (${list} в год). Это разовая оплата: автопродление включается, только если вы сами отметите его при оплате.
   </p>`;
 }
 
@@ -765,7 +765,7 @@ export function renderProOfferReminderEmail(state: LifecycleUserState): string {
       <p style="margin:20px 0 8px;font-size:16px;font-weight:700;color:#111827;">Зачем переходить на PRO сейчас:</p>
       ${bulletList(bulletsByProfile[profile])}
       <p style="margin:18px 0 0;font-size:13px;color:#6b7280;">
-        Код <strong>${code}</strong> привязан к этому аккаунту. Со следующего года продление идёт по стандартной цене (${list} в год), а отменить автосписание можно в личном кабинете в любой момент.
+        Код <strong>${code}</strong> привязан к этому аккаунту. Со следующего года действует стандартная цена (${list} в год). Это разовая оплата: автопродление включается, только если вы сами отметите его при оплате.
       </p>
     `,
     cta: { label: `Успеть подключить PRO за ${price}`, href: `${base}/dashboard/subscription` },

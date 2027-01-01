@@ -48,6 +48,10 @@ interface SubscriptionResponse {
   planLabel: string;
   hasPaidFeatures: boolean;
   establishmentCount: number;
+  /** Включены ли автосписания у действующей подписки. */
+  autoRenew: boolean;
+  /** Автопродления нет и до конца меньше месяца — можно оплатить следующий год. */
+  canRenew: boolean;
   establishmentLimit: number | null;
   canAddEstablishment: boolean;
   renewalPriceChange?: {
@@ -92,8 +96,7 @@ export default function SubscriptionPage() {
   const [data, setData] = useState<SubscriptionResponse | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [recurringConsent, setRecurringConsent] = useState(false);
-  const [consentErrorPlan, setConsentErrorPlan] = useState<"PRO" | "NETWORK" | null>(null);
+  const [autoRenew, setAutoRenew] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
@@ -133,20 +136,12 @@ export default function SubscriptionPage() {
   }, []);
 
   const handleSubscribe = async (plan: "PRO" | "NETWORK") => {
-    // Клик без галочки автосписаний тоже пишем: это место, где оплату бросают.
+    // consent — включил ли человек автопродление; оплатить можно и без него.
     trackEvent("dash.checkout_clicked", {
       plan,
       billing: "yearly",
-      consent: recurringConsent,
+      consent: autoRenew,
     });
-    if (!recurringConsent) {
-      setConsentErrorPlan(plan);
-      document
-        .getElementById(`recurring-consent-${plan}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    setConsentErrorPlan(null);
     setNotice(null);
     setSubscribing(plan);
     try {
@@ -157,7 +152,7 @@ export default function SubscriptionPage() {
           action: "subscribe",
           plan,
           billing: "yearly",
-          recurringConsent: true,
+          recurringConsent: autoRenew,
         }),
       });
 
@@ -198,7 +193,7 @@ export default function SubscriptionPage() {
   const handleCancel = async () => {
     if (
       !confirm(
-        "Отменить подписку? Доступ к платным функциям сохранится до конца оплаченного периода."
+        "Отключить автопродление? Платные функции будут работать до конца оплаченного периода."
       )
     )
       return;
@@ -211,7 +206,7 @@ export default function SubscriptionPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
-        setNotice({ tone: "error", text: json.error || "Не удалось отменить подписку. Попробуйте ещё раз." });
+        setNotice({ tone: "error", text: json.error || "Не удалось отключить автопродление. Попробуйте ещё раз." });
         return;
       }
       setNotice({
@@ -220,7 +215,7 @@ export default function SubscriptionPage() {
       });
       await load();
     } catch {
-      setNotice({ tone: "error", text: "Не удалось отменить подписку. Проверьте интернет и попробуйте ещё раз." });
+      setNotice({ tone: "error", text: "Не удалось отключить автопродление. Проверьте интернет и попробуйте ещё раз." });
     }
   };
 
@@ -270,11 +265,6 @@ export default function SubscriptionPage() {
 
   const canBuyPro = !planCardPaidActive;
   const highlights = proHighlightsForMode(data.topQrMode);
-  const changeConsent = (value: boolean) => {
-    setRecurringConsent(value);
-    if (value) setConsentErrorPlan(null);
-  };
-
   const introOffer = data.introOffer;
   const priceFor = (planId: "PRO" | "NETWORK") => {
     const p = PLANS[planId].pricing;
@@ -289,9 +279,9 @@ export default function SubscriptionPage() {
     return { main: p.yearlyRub, suffix: "/ год", note: p.yearlyNote, compareAt: undefined as number | undefined };
   };
 
-  const proChargeNote = introOffer
-    ? `Спишем ${formatRub(introOffer.amountRub)} сейчас, затем ${formatRub(introOffer.listAmountRub)} раз в год.`
-    : `Спишем ${formatRub(calcSubscriptionAmount("PRO", "yearly", estCount))} сейчас и далее раз в год.`;
+  const yearlyAmount = (planId: "PRO" | "NETWORK") => calcSubscriptionAmount(planId, "yearly", estCount);
+  const renewPlan =
+    data.canRenew && (currentPlan === "PRO" || currentPlan === "NETWORK") ? currentPlan : null;
 
   return (
     <div className="flex min-h-screen bg-gray-50">
@@ -328,8 +318,8 @@ export default function SubscriptionPage() {
                     {isPaidActive && (
                       <Badge variant="success">{isGift ? "Подарок за друга" : "Активна"}</Badge>
                     )}
-                    {subscription?.cancelAtPeriodEnd && (
-                      <Badge variant="default">Отмена в конце периода</Badge>
+                    {!isGift && !data.autoRenew && (
+                      <Badge variant="default">Без автопродления</Badge>
                     )}
                   </div>
                   <p className="text-sm text-gray-600 mt-2">
@@ -345,6 +335,11 @@ export default function SubscriptionPage() {
                       {new Date(subscription.currentPeriodEnd).toLocaleDateString("ru-RU")}
                     </p>
                   )}
+                  {!isGift && !data.autoRenew && subscription?.currentPeriodEnd && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Сами ничего не спишем. Напомним письмом за 14 и за 3 дня до окончания.
+                    </p>
+                  )}
                   {isGift && (
                     <p className="text-xs text-gray-500 mt-1">
                       Подарочный PRO не продлевается сам и ничего не списывает. Оплатите PRO —
@@ -352,11 +347,36 @@ export default function SubscriptionPage() {
                     </p>
                   )}
                 </div>
-                {isPaidActive && !isGift && !subscription?.cancelAtPeriodEnd && (
+                {!isGift && data.autoRenew && (
                   <Button variant="outline" size="sm" className="min-h-10 self-start sm:self-auto" onClick={handleCancel}>
-                    Отменить подписку
+                    Отключить автопродление
                   </Button>
                 )}
+              </div>
+            </Card>
+          )}
+
+          {renewPlan && (
+            <Card padding="sm" className="ring-2 ring-indigo-500 sm:p-6">
+              <div className="max-w-xl space-y-4">
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">
+                    Продлите {formatPlanLabel(renewPlan)} ещё на год
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Оставшиеся дни не сгорят: добавим их к новому периоду.
+                  </p>
+                </div>
+                <PlanCheckout
+                  planId={renewPlan}
+                  subscribing={subscribing}
+                  onSubscribe={() => handleSubscribe(renewPlan)}
+                  label={`Продлить за ${formatRub(yearlyAmount(renewPlan))}`}
+                  autoRenew={autoRenew}
+                  onAutoRenewChange={setAutoRenew}
+                  amount={yearlyAmount(renewPlan)}
+                  nextAmount={yearlyAmount(renewPlan)}
+                />
               </div>
             </Card>
           )}
@@ -411,10 +431,10 @@ export default function SubscriptionPage() {
                     subscribing={subscribing}
                     onSubscribe={() => handleSubscribe("PRO")}
                     label={`Оформить PRO за ${formatRub(priceFor("PRO").main)}`}
-                    consent={recurringConsent}
-                    onConsentChange={changeConsent}
-                    consentError={consentErrorPlan === "PRO"}
-                    chargeNote={proChargeNote}
+                    autoRenew={autoRenew}
+                    onAutoRenewChange={setAutoRenew}
+                    amount={priceFor("PRO").main}
+                    nextAmount={yearlyAmount("PRO")}
                   />
                   <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
                     {highlights.benefits.map((b) => (
@@ -449,7 +469,7 @@ export default function SubscriptionPage() {
                   month: "long",
                   timeZone: "Europe/Moscow",
                 })}
-                . Со следующего года списывается обычная цена, сейчас это{" "}
+                . Со следующего года действует обычная цена, сейчас это{" "}
                 {formatRub(introOffer.listAmountRub)} в год.
               </p>
             </div>
@@ -483,10 +503,10 @@ export default function SubscriptionPage() {
                   onSubscribe={() => handleSubscribe("NETWORK")}
                   label="Оформить «Сеть»"
                   secondary
-                  consent={recurringConsent}
-                  onConsentChange={changeConsent}
-                  consentError={consentErrorPlan === "NETWORK"}
-                  chargeNote={`Спишем ${formatRub(calcSubscriptionAmount("NETWORK", "yearly", estCount))} сейчас и далее раз в год.`}
+                  autoRenew={autoRenew}
+                  onAutoRenewChange={setAutoRenew}
+                  amount={yearlyAmount("NETWORK")}
+                  nextAmount={yearlyAmount("NETWORK")}
                 />
                 <PlanFeatures planId="NETWORK" label="Что входит в «Сеть»" />
               </Card>
@@ -702,63 +722,32 @@ function PlanFeatures({ planId, label }: { planId: PlanId; label: string }) {
   );
 }
 
-/** Согласие на автосписания и кнопка оплаты — всегда рядом, до списка возможностей. */
+/** Кнопка оплаты и автопродление по желанию. Без галочки это разовый платёж за год. */
 function PlanCheckout({
   planId,
   subscribing,
   onSubscribe,
   label,
   secondary,
-  consent,
-  onConsentChange,
-  consentError,
-  chargeNote,
+  autoRenew,
+  onAutoRenewChange,
+  amount,
+  nextAmount,
 }: {
   planId: "PRO" | "NETWORK";
   subscribing: string | null;
   onSubscribe: () => void;
   label: string;
   secondary?: boolean;
-  consent: boolean;
-  onConsentChange: (value: boolean) => void;
-  consentError: boolean;
-  chargeNote: string;
+  autoRenew: boolean;
+  onAutoRenewChange: (value: boolean) => void;
+  /** Сколько заплатить сейчас. */
+  amount: number;
+  /** Сколько спишется через год, если включить автопродление. */
+  nextAmount: number;
 }) {
   return (
     <div className="space-y-3">
-      <div
-        id={`recurring-consent-${planId}`}
-        className={`rounded-lg border p-3 transition-colors ${
-          consentError ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"
-        }`}
-      >
-        <label className="flex cursor-pointer items-start gap-3">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => onConsentChange(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-          />
-          <span className="text-xs leading-relaxed text-gray-700">
-            Согласен на автоматические списания по{" "}
-            <a
-              href={LEGAL_OFFER_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-indigo-600 hover:underline"
-            >
-              условиям оферты
-            </a>
-            . {chargeNote} Следующее списание — в дату окончания периода (около 06:00 МСК), отменить
-            можно в один клик на этой странице.
-          </span>
-        </label>
-        {consentError && (
-          <p role="alert" className="mt-2 pl-8 text-xs font-medium text-amber-800">
-            Отметьте согласие, чтобы перейти к оплате
-          </p>
-        )}
-      </div>
       <Button
         size="lg"
         variant={secondary ? "outline" : undefined}
@@ -768,6 +757,34 @@ function PlanCheckout({
       >
         {subscribing === planId ? "Перенаправляем..." : label}
       </Button>
+      <p className="text-sm text-gray-700">
+        {autoRenew
+          ? `Сейчас ${formatRub(amount)}, через год спишем ${formatRub(nextAmount)}. За 3 дня напомним письмом.`
+          : `Разовая оплата за год: ${formatRub(amount)}. Сами ничего не спишем.`}
+      </p>
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+        <input
+          type="checkbox"
+          checked={autoRenew}
+          onChange={(e) => onAutoRenewChange(e.target.checked)}
+          className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+        />
+        <span className="text-xs leading-relaxed text-gray-700">
+          <span className="block text-sm font-medium text-gray-900">
+            Продлевать автоматически (по желанию)
+          </span>
+          Согласен на списание раз в год по{" "}
+          <a
+            href={LEGAL_OFFER_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-indigo-600 hover:underline"
+          >
+            условиям оферты
+          </a>
+          . Отключить можно в один клик на этой странице.
+        </span>
+      </label>
     </div>
   );
 }

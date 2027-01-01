@@ -31,7 +31,7 @@ export const DASH_CLIENT_EVENTS = [
   "dash.upgrade_clicked",
   /** Показан paywall платной функции: props.feature (landing | gif | stl | qr3d | setup-{вариант} — финал мастера). */
   "dash.paywall_viewed",
-  /** Нажата кнопка оплаты: props.plan, billing, consent (стояла ли галочка автосписаний). */
+  /** Нажата кнопка оплаты: props.plan, billing, consent (включил ли автопродление; до 2027-01-01 галочка была обязательной). */
   "dash.checkout_clicked",
   /** «Приведи друга»: скопирована ссылка или нажато «Поделиться». props.place, via (copy | telegram | whatsapp | share). */
   "dash.referral_link_shared",

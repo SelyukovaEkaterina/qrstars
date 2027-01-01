@@ -29,6 +29,12 @@ import {
   resolveProIntroOfferAmount,
 } from "@/lib/subscription-intro-offer";
 import { REFERRAL_BONUS_DAYS } from "@/lib/referral";
+import {
+  MANUAL_RENEWAL_WINDOW_DAYS,
+  canRenewManually,
+  carryOverMs,
+  isAutoRenewing,
+} from "@/lib/subscription-manual-renewal";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -67,6 +73,8 @@ export async function GET() {
   return NextResponse.json({
     subscription: activeSubscription ?? latestSubscription,
     ...ctx,
+    autoRenew: activeSubscription ? isAutoRenewing(activeSubscription) : false,
+    canRenew: canRenewManually(activeSubscription),
     plans: PLANS,
     renewalPriceChange,
     platformTariffChange,
@@ -101,7 +109,9 @@ export async function POST(request: Request) {
 
   const userId = (session.user as Record<string, unknown>).id as string;
   const body = await request.json();
-  const { action, plan: targetPlan, billing: billingRaw, recurringConsent } = body;
+  const { action, plan: targetPlan, billing: billingRaw } = body;
+  // Автопродление — по желанию: без галочки это разовая оплата за год.
+  const autoRenew = body.recurringConsent === true;
   const requestedPlan = body.plan as string | undefined;
   // PRO и «Сеть» — только на год. Полгода PRO (2026-11-06…2026-11-21) больше не продаём:
   // `billing: "halfyear"` из старой открытой вкладки оформляется как год.
@@ -116,20 +126,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Укажите тариф PRO или Сеть" }, { status: 400 });
     }
 
-    if (!recurringConsent) {
-      return NextResponse.json(
-        { error: "Необходимо согласие на автоматические списания" },
-        { status: 400 }
-      );
-    }
-
     const existing = await findActiveSubscription(userId);
     if (existing && hasPaidFeatures(existing.plan)) {
       const isUpgrade = existing.plan === "PRO" && plan === "NETWORK";
       // Подарочный PRO («Приведи друга») оплатить можно: остаток дней перенесётся.
-      if (!isUpgrade && !existing.isTrial && !existing.giftReason) {
+      // Подписку без автопродления — тоже, за месяц до конца.
+      const isRenewal = existing.plan === plan && canRenewManually(existing);
+      if (!isUpgrade && !isRenewal && !existing.isTrial && !existing.giftReason) {
         return NextResponse.json(
-          { error: "У вас уже есть активная платная подписка" },
+          {
+            error:
+              existing.plan === plan && !isAutoRenewing(existing)
+                ? `У вас уже есть активная платная подписка. Продлить её можно за ${MANUAL_RENEWAL_WINDOW_DAYS} дней до окончания`
+                : "У вас уже есть активная платная подписка",
+          },
           { status: 400 }
         );
       }
@@ -162,7 +172,7 @@ export async function POST(request: Request) {
     const periodLabel = billingPeriodLabel(billing);
 
     if (!isRobokassaConfigured()) {
-      const periodMs = subscriptionPeriodMs(billing);
+      const periodMs = subscriptionPeriodMs(billing) + carryOverMs(existing, plan);
       // Mock-оплата «прошла» сразу — гасим прежнюю подписку, как handlePaidPaymentOrder.
       await prisma.subscription.updateMany({
         where: {
@@ -220,18 +230,20 @@ export async function POST(request: Request) {
       });
     }
 
-    const consentLog = await prisma.recurringConsentLog.create({
-      data: {
-        userId,
-        plan,
-        billing,
-        amount,
-        offerUrl: LEGAL_OFFER_URL,
-        offerVersion: LEGAL_OFFER_VERSION,
-        ipAddress: clientIp(request),
-        userAgent: request.headers.get("user-agent"),
-      },
-    });
+    const consentLog = autoRenew
+      ? await prisma.recurringConsentLog.create({
+          data: {
+            userId,
+            plan,
+            billing,
+            amount,
+            offerUrl: LEGAL_OFFER_URL,
+            offerVersion: LEGAL_OFFER_VERSION,
+            ipAddress: clientIp(request),
+            userAgent: request.headers.get("user-agent"),
+          },
+        })
+      : null;
 
     const order = await prisma.paymentOrder.create({
       data: {
@@ -241,14 +253,16 @@ export async function POST(request: Request) {
         billing,
         amount,
         status: "PENDING",
-        consentLogId: consentLog.id,
+        consentLogId: consentLog?.id ?? null,
       },
     });
 
-    await prisma.recurringConsentLog.update({
-      where: { id: consentLog.id },
-      data: { paymentOrderId: order.id },
-    });
+    if (consentLog) {
+      await prisma.recurringConsentLog.update({
+        where: { id: consentLog.id },
+        data: { paymentOrderId: order.id },
+      });
+    }
 
     const paymentPost = buildPaymentRequest({
       invId: order.invId,
@@ -257,6 +271,7 @@ export async function POST(request: Request) {
       plan,
       billing,
       userId,
+      recurring: autoRenew,
     });
 
     const paymentRedirectUrl = await resolvePaymentRedirectUrl(paymentPost);

@@ -31,6 +31,43 @@ export async function sendRenewalNoticeEmail(params: {
   );
 }
 
+/** Автопродления нет: тариф закончится сам, продлить можно только вручную. */
+export async function sendManualRenewalReminderEmail(params: {
+  to: string;
+  endsAt: Date;
+  planLabel: string;
+  amount: number;
+}) {
+  const dateStr = params.endsAt.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Moscow",
+  });
+
+  return sendMail(
+    params.to,
+    `QrStars: тариф ${params.planLabel} действует до ${dateStr}`,
+    `
+    <div style="font-family: sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
+      <h2 style="color: #111;">Тариф ${params.planLabel} заканчивается ${dateStr}</h2>
+      <p>Автопродление выключено, поэтому сами мы ничего не спишем.</p>
+      <p>
+        Чтобы сохранить ${params.planLabel}, оплатите следующий год:
+        <strong>${formatRub(params.amount)}</strong>. Оставшиеся дни не сгорят, мы добавим их
+        к новому периоду.
+      </p>
+      <p><a href="${SUBSCRIPTION_PAGE_URL}" style="display: inline-block; padding: 12px 20px; background: #4f46e5; color: #fff; border-radius: 8px; text-decoration: none;">Продлить на год</a></p>
+      <p>
+        Если не продлевать, аккаунт перейдёт на FREE. QR-коды продолжат работать, проекты
+        и отзывы сохранятся.
+      </p>
+      <p style="color: #666; font-size: 13px;">QrStars.ru · support@qrstars.ru</p>
+    </div>
+    `
+  );
+}
+
 export async function sendTrialEndingEmail(params: {
   to: string;
   endsAt: Date;

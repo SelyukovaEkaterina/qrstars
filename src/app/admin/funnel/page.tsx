@@ -550,10 +550,9 @@ function MonetizationBlock({ data }: { data: SetupFunnelReport["monetization"] }
           </div>
         ))}
       </div>
-      {data.checkoutWithoutConsent > 0 && (
+      {data.paidUsers > 0 && (
         <p className="mt-3 text-sm text-amber-300">
-          {data.checkoutWithoutConsent} чел. нажали «Оплатить» без галочки автосписаний и не дошли
-          до оплаты.
+          Автопродление включили {data.paidWithAutoRenew} из {data.paidUsers} оплативших.
         </p>
       )}
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
