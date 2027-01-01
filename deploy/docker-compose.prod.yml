@@ -134,7 +134,7 @@ services:
     <<: *app
     container_name: deploy-app-green
     ports:
-      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:3011:3000"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/auth/csrf"]
       interval: 5s

@@ -78,7 +78,7 @@ NGINX_UPSTREAM="/etc/nginx/conf.d/qrstars-upstream.conf"
 
 # Source of truth: nginx upstream (survives rsync). File is fallback only.
 ACTIVE_PORT="$(grep -oE '127\.0\.0\.1:[0-9]+' "$NGINX_UPSTREAM" 2>/dev/null | head -1 | cut -d: -f2 || true)"
-if [[ "$ACTIVE_PORT" == "3001" ]]; then
+if [[ "$ACTIVE_PORT" == "3011" ]]; then
   ACTIVE=green
 elif [[ "$ACTIVE_PORT" == "3000" ]]; then
   ACTIVE=blue
@@ -88,7 +88,7 @@ fi
 echo "==> Detected active slot: $ACTIVE (nginx port ${ACTIVE_PORT:-unknown})"
 if [[ "$ACTIVE" == "blue" ]]; then
   TARGET=green
-  TARGET_PORT=3001
+  TARGET_PORT=3011
   OLD=blue
 else
   TARGET=blue
